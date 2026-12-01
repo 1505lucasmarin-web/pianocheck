@@ -10,6 +10,10 @@ export const MAX_TAKE_MS = 30 * 60 * 1000;
 export const MIN_TAKE_NOTES = 5;
 /** Un hueco entre notas mayor que esto no cuenta como tiempo activo. */
 export const ACTIVE_GAP_MS = 4000;
+/** Hueco hasta la nota siguiente por debajo del cual se considera legato (toque sin separación). */
+export const LEGATO_GAP_MS = 30;
+/** Mínimo de notas o transiciones para informar un promedio de velocity o legato (si no, no se muestra). */
+export const MIN_DYN_SAMPLES = 6;
 /** Días que se conservan todas las tomas (lo anterior se poda, ver pruneTakes). */
 export const KEEP_ALL_DAYS = 14;
 const MAX_STEPS = 5000;
@@ -224,6 +228,81 @@ export function takeMetrics(take, steps = []) {
     stepsDone: done.length,
     stepsTotal: totalSteps,
   };
+}
+
+/** Agrupa eventos por instante de ataque (los acordes cuentan una vez); da el fin sonoro de cada grupo si se conoce. */
+function attackGroups(events) {
+  const byT = new Map();
+  for (const e of events) {
+    const g = byT.get(e[0]) || { t: e[0], endMs: null };
+    if (e[3] != null) g.endMs = g.endMs == null ? e[0] + e[3] : Math.max(g.endMs, e[0] + e[3]);
+    byT.set(e[0], g);
+  }
+  return [...byT.values()].sort((a, b) => a.t - b.t);
+}
+/** Compás del paso al que avanza el instante t (el próximo paso completado cuyo tOn sea >= t, o el último). */
+function measureAt(doneSteps, ptr, t) {
+  if (!doneSteps.length) return { m: null, ptr };
+  while (ptr.i < doneSteps.length - 1 && doneSteps[ptr.i].tOn < t) ptr.i++;
+  return { m: doneSteps[ptr.i].measure, ptr };
+}
+
+/**
+ * Pura: velocity y legato de una toma, para mostrar DESPUÉS de tocar (no en vivo). No hay marca dinámica (p/mf/f)
+ * escrita en la partitura, así que no se mide un desvío contra una marca: se informan el promedio y la variación
+ * real de velocity, y el porcentaje de transiciones entre notas sin separación (legato).
+ * - velocity: sólo con fuente MIDI (es la única con velocity real; en pantalla y micrófono se guarda fija).
+ * - legato: con MIDI y teclado en pantalla (duración real por nota). Con micrófono no se mide (sin nota-off real).
+ * Ambas son null si la toma no tiene suficientes muestras (MIN_DYN_SAMPLES).
+ * @returns {{ velocity: null|{avg:number,min:number,max:number,spread:number,perMeasure:{measure:number,avg:number}[]},
+ *             legato: null|{pct:number,perMeasure:{measure:number,pct:number}[]} }}
+ */
+export function dynamicsMetrics(take, steps = []) {
+  const empty = { velocity: null, legato: null };
+  if (!take || !take.events.length) return empty;
+  const inRange = (s) => !take.range || (s.measure >= take.range.from && s.measure <= take.range.to);
+  const byI = new Map((steps || []).filter(inRange).map((s) => [s.i, s]));
+  const done = take.steps.filter((s) => byI.has(s.i)).sort((a, b) => a.tOn - b.tOn);
+
+  let velocity = null;
+  if (take.source === "midi") {
+    const vs = take.events.map((e) => e[2]);
+    if (vs.length >= MIN_DYN_SAMPLES) {
+      const avg = vs.reduce((a, b) => a + b, 0) / vs.length;
+      const variance = vs.reduce((a, b) => a + (b - avg) * (b - avg), 0) / vs.length;
+      const perM = new Map(), ptr = { i: 0 };
+      for (const e of take.events) {
+        const { m } = measureAt(done, ptr, e[0]);
+        if (m != null) (perM.get(m) || perM.set(m, []).get(m)).push(e[2]);
+      }
+      velocity = {
+        avg: Math.round(avg), min: Math.min(...vs), max: Math.max(...vs), spread: round1(Math.sqrt(variance)),
+        perMeasure: [...perM.entries()].sort((a, b) => a[0] - b[0]).map(([measure, row]) => ({ measure, avg: Math.round(row.reduce((a, b) => a + b, 0) / row.length) })),
+      };
+    }
+  }
+
+  let legato = null;
+  if (take.source !== "mic") {
+    const groups = attackGroups(take.events);
+    const flags = [], perM = new Map();
+    const ptr = { i: 0 };
+    for (let k = 0; k < groups.length - 1; k++) {
+      const g = groups[k], next = groups[k + 1];
+      if (g.endMs == null || next.t - g.t > ACTIVE_GAP_MS) continue;   // sin duración conocida, o pausa entre frases
+      const isLegato = next.t - g.endMs <= LEGATO_GAP_MS;
+      flags.push(isLegato);
+      const { m } = measureAt(done, ptr, g.t);
+      if (m != null) (perM.get(m) || perM.set(m, []).get(m)).push(isLegato);
+    }
+    if (flags.length >= MIN_DYN_SAMPLES) {
+      legato = {
+        pct: Math.round(100 * flags.filter(Boolean).length / flags.length),
+        perMeasure: [...perM.entries()].sort((a, b) => a[0] - b[0]).map(([measure, row]) => ({ measure, pct: Math.round(100 * row.filter(Boolean).length / row.length) })),
+      };
+    }
+  }
+  return { velocity, legato };
 }
 
 /**

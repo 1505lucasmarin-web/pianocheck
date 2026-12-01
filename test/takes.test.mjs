@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildTake, takeMetrics, compareTakes, trend, pruneTakes, takesComparable, MAX_TAKE_EVENTS, MIN_TAKE_NOTES } from "../js/takes.js";
+import { buildTake, takeMetrics, compareTakes, trend, pruneTakes, takesComparable, dynamicsMetrics, MAX_TAKE_EVENTS, MIN_TAKE_NOTES, MIN_DYN_SAMPLES } from "../js/takes.js";
 
 // Partitura sintética: 8 negras en 2 compases de 4/4. Cada paso i cae en la negra i (t = i, en negras).
 const steps = Array.from({ length: 8 }, (_, i) => ({ i, t: i, measure: Math.floor(i / 4), midi: [60 + i] }));
@@ -136,6 +136,50 @@ test("pruneTakes conserva todo lo de los últimos 14 días y, de lo anterior, la
   ];
   const drop = pruneTakes(takes, { now });
   assert.deepEqual(drop.sort(), ["viejoA", "viejoD"]);
+});
+
+/** Toma MIDI con velocity y duraciones controladas para dynamicsMetrics. 8 notas en 2 compases (steps de arriba). */
+function makeDyn({ source = "midi" } = {}) {
+  const vel = [40, 50, 60, 70, 80, 90, 100, 110];
+  const dur = [180, 150, 195, 140, 195, 150, 195, 150];   // deja huecos alternados <=30ms y >30ms hasta la nota siguiente
+  const t = [0, 200, 400, 600, 800, 1000, 1200, 1400];
+  const events = t.map((tt, i) => [tt, 60 + i, vel[i], dur[i]]);
+  const stepsRec = t.map((tt, i) => ({ i, measure: Math.floor(i / 4), tOn: tt, clean: true, wrong: 0 }));
+  return buildTake({ scoreId: "p1", mode: "espera", hands: "both", range: null, bpm: 60, steps: stepsRec, events, durationSec: 1.4, source });
+}
+
+test("dynamicsMetrics: velocity sólo con fuente MIDI", () => {
+  const midi = dynamicsMetrics(makeDyn({ source: "midi" }), steps);
+  assert.ok(midi.velocity);
+  assert.equal(midi.velocity.avg, 75);
+  assert.equal(midi.velocity.min, 40);
+  assert.equal(midi.velocity.max, 110);
+  assert.equal(midi.velocity.spread, 22.9);
+  assert.deepEqual(midi.velocity.perMeasure, [{ measure: 0, avg: 55 }, { measure: 1, avg: 95 }]);
+
+  const teclado = dynamicsMetrics(makeDyn({ source: "teclado" }), steps);
+  assert.equal(teclado.velocity, null);   // en pantalla la velocity no es real: no se informa
+});
+
+test("dynamicsMetrics: legato = huecos cortos hasta la nota siguiente, con MIDI y teclado pero no con micrófono", () => {
+  const midi = dynamicsMetrics(makeDyn({ source: "midi" }), steps);
+  assert.ok(midi.legato);
+  assert.equal(midi.legato.pct, 57);   // 4 de 7 transiciones con hueco <= 30 ms
+  assert.deepEqual(midi.legato.perMeasure, [{ measure: 0, pct: 50 }, { measure: 1, pct: 67 }]);
+
+  const teclado = dynamicsMetrics(makeDyn({ source: "teclado" }), steps);
+  assert.equal(teclado.legato.pct, 57);
+
+  const mic = dynamicsMetrics(makeDyn({ source: "mic" }), steps);
+  assert.equal(mic.legato, null);   // sin nota-off real, no se mide
+});
+
+test("dynamicsMetrics: sin suficientes muestras no informa nada (no fingir precisión)", () => {
+  assert.ok(MIN_DYN_SAMPLES > MIN_TAKE_NOTES - 1);
+  const t = buildTake({ scoreId: "p1", source: "midi", events: [[0, 60, 40, 100], [200, 61, 50, 100], [400, 62, 60, 100], [600, 63, 70, 100], [800, 64, 80, 100]] });
+  const d = dynamicsMetrics(t, []);
+  assert.equal(d.velocity, null);
+  assert.equal(d.legato, null);
 });
 
 test("una toma favorita (keep: true) sobrevive a la retención automática y se normaliza", () => {

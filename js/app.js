@@ -29,7 +29,7 @@ import { buildTaskFile, serializeTask, parseTaskFile, taskFileName, describeTask
 import { buildSummary } from "./summary.js";
 import { summarizeMistakes, measuresToPractice, groupRanges } from "./mistakes.js";
 import { createTimeTracker, splitByDay, formatDuration, totals as ptTotals, TEORIA_ID, LIBRE_ID, DEFAULT_IDLE_MS, normalizeLog } from "./practice-time.js";
-import { buildTake, takeMetrics, MAX_TAKE_MS, MAX_TAKE_EVENTS } from "./takes.js";
+import { buildTake, takeMetrics, dynamicsMetrics, MAX_TAKE_MS, MAX_TAKE_EVENTS } from "./takes.js";
 import { createProgressScreen } from "./progress-screen.js";
 import { createSynth } from "./synth.js";
 import { LIB_LIMITS } from "./mylib.js";
@@ -3790,21 +3790,23 @@ async function takeEnd(rec) {
     st.pruneTakesNow().catch(() => {});
   }
   const steps = buildSteps(current, take.hands);
-  return { take, saved: saveOn, metrics: takeMetrics(take, steps) };
+  return { take, saved: saveOn, metrics: takeMetrics(take, steps), dynamics: dynamicsMetrics(take, steps) };
 }
-/** Línea «Toma guardada · 1 min 42 s · ♩ 58 efectivo · pulso 81/100» en el Resultado. */
+/** Línea «Toma guardada · 1 min 42 s · ♩ 58 efectivo · pulso 81/100 · legato 76 %» en el Resultado. Velocity y legato
+ * son post-toma a propósito (no se muestran en vivo): no fingen precisión en vivo que no se puede dar. */
 function renderTakeLine() {
   const el = $("take-line"), info = lastTakeInfo;
   $("result-progress").hidden = !current || screen !== "result";
   if (!info || !current || info.take.scoreId !== current.id) { el.hidden = true; el.textContent = ""; return; }
-  const { take, saved, metrics: m } = info;
+  const { take, saved, metrics: m, dynamics: dyn } = info;
   el.hidden = false;
   if (!saved) { el.textContent = "Toma no guardada: «Guardar mis tomas» está apagado en Ajustes."; return; }
   const sec = Math.round(take.durationSec), mins = Math.floor(sec / 60);
   const dur = mins ? `${mins} min ${sec % 60} s` : `${sec} s`;
   const tempo = m.tempoBpm ? `♩ ${m.tempoBpm} efectivo` : "tempo sin estimar";
   const pulse = m.evenness != null ? `pulso ${m.evenness}/100` : "pulso sin estimar";
-  el.textContent = `Toma guardada · ${dur} · ${tempo} · ${pulse}`;
+  const extra = [dyn && dyn.velocity ? `velocity ${dyn.velocity.avg} (±${dyn.velocity.spread})` : "", dyn && dyn.legato ? `legato ${dyn.legato.pct} %` : ""].filter(Boolean);
+  el.textContent = `Toma guardada · ${dur} · ${tempo} · ${pulse}${extra.length ? " · " + extra.join(" · ") : ""}`;
 }
 
 /* ---- grabar audio de la toma en curso (opcional): se adjunta a la toma cuando termina el intento ---- */

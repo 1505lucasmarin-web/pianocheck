@@ -2,7 +2,7 @@
 // El DOM vive acá; la lógica pura está en progress.js. Práctica, reproducción, confirmación y el acceso a la base llegan
 // como dependencias desde app.js (así no se duplica nada de lo que ya hacen).
 import { buildSteps } from "./model.js";
-import { takeMetrics } from "./takes.js";
+import { takeMetrics, dynamicsMetrics } from "./takes.js";
 import { formatDuration } from "./practice-time.js";
 import * as P from "./progress.js";
 
@@ -23,11 +23,12 @@ export function createProgressScreen({ loadStore, resolveScore, startPractice, p
   const S = {
     id: null, from: "library", score: null, takes: [], groups: [], g: null, a: null, b: null, m: null,
     metric: "accuracy", note: "", cmp: null, evoPts: [], practiceSec: 0, days: 0,
-    stepsBy: {}, mCache: new Map(), audioUrls: new Map(), altToken: 0, loadToken: 0,
+    stepsBy: {}, mCache: new Map(), dCache: new Map(), audioUrls: new Map(), altToken: 0, loadToken: 0,
   };
   const now = () => Date.now();
   const stepsOf = (hands) => (S.stepsBy[hands] ||= buildSteps(S.score, hands));
   const mOf = (t) => { let m = S.mCache.get(t.id); if (!m) { m = takeMetrics(t, stepsOf(t.hands)); S.mCache.set(t.id, m); } return m; };
+  const dOf = (t) => { let d = S.dCache.get(t.id); if (!d) { d = dynamicsMetrics(t, stepsOf(t.hands)); S.dCache.set(t.id, d); } return d; };
   const accOf = (t) => mOf(t).accuracy;
   const byId = (id) => S.takes.find((t) => t.id === id) || (S.groups || []).flatMap((g) => g.takes).find((t) => t.id === id) || null;
   const groupTakes = () => (S.g ? S.g.takes : []);
@@ -38,7 +39,7 @@ export function createProgressScreen({ loadStore, resolveScore, startPractice, p
   /** Abre la pantalla para una partitura. `from` es la pantalla de origen (para «Volver»). */
   async function open(id, from) {
     leave();
-    Object.assign(S, { id, from: ["result", "mylib", "library"].includes(from) ? from : "library", score: null, takes: [], groups: [], g: null, a: null, b: null, m: null, note: "", cmp: null, stepsBy: {}, mCache: new Map() });
+    Object.assign(S, { id, from: ["result", "mylib", "library"].includes(from) ? from : "library", score: null, takes: [], groups: [], g: null, a: null, b: null, m: null, note: "", cmp: null, stepsBy: {}, mCache: new Map(), dCache: new Map() });
     $("progress-title").textContent = "Progreso";
     await load();
   }
@@ -65,7 +66,7 @@ export function createProgressScreen({ loadStore, resolveScore, startPractice, p
     }
     if (token !== S.loadToken || id !== S.id) return;
     const prevKey = S.g ? S.g.key : null;
-    Object.assign(S, { score, takes, practiceSec, days, stepsBy: {}, mCache: new Map() });
+    Object.assign(S, { score, takes, practiceSec, days, stepsBy: {}, mCache: new Map(), dCache: new Map() });
     $("progress-title").textContent = score.title || "Progreso";
     S.groups = P.withContained(P.groupsOf(takes));
     const keep = prevKey ? S.groups.find((g) => g.key === prevKey) : null;
@@ -196,8 +197,10 @@ export function createProgressScreen({ loadStore, resolveScore, startPractice, p
   }
   /** Tarjetas de métricas de una sola toma (cuando todavía no hay con qué comparar). */
   function singleCards(t) {
-    const m = mOf(t);
+    const m = mOf(t), d = dOf(t);
     const items = [["Precisión", `${m.accuracy} %`], ["Tempo efectivo", m.tempoBpm != null ? `♩ ${m.tempoBpm}` : "—"], ["Pulso parejo", m.evenness != null ? `${m.evenness} /100` : "—"], ["Titubeos", String(m.hesitations)], ["Notas erradas", String(m.wrongNotes)], ["Duración", P.fmtSec(m.activeSec)]];
+    if (d.velocity) items.push(["Velocity", `${d.velocity.avg} (±${d.velocity.spread})`]);
+    if (d.legato) items.push(["Legato", `${d.legato.pct} %`]);
     return items.map(([l, v]) => `<div class="pg-diff na"><span class="pg-dl">${esc(l)}</span><span class="pg-dv"><b>${esc(v)}</b></span></div>`).join("");
   }
 
@@ -249,9 +252,12 @@ export function createProgressScreen({ loadStore, resolveScore, startPractice, p
     const days = [...new Set(list.map((t) => t.day))];
     box.innerHTML = days.map((day) => {
       const items = list.filter((t) => t.day === day).map((t) => {
-        const m = mOf(t), when = `${P.relDay(t.day, now())} ${P.hhmm(t.at)}`;
+        const m = mOf(t), d = dOf(t), when = `${P.relDay(t.day, now())} ${P.hhmm(t.at)}`;
         const tags = [P.MODE_ES[t.mode] || t.mode, P.HANDS_ES[t.hands] || t.hands, P.rangeLabel(t.range), t.loop ? "En bucle" : "", P.SOURCE_ES[t.source] || t.source].filter(Boolean).map((x) => `<span class="tag">${esc(x)}</span>`).join("");
-        const nums = [`Precisión <b>${m.accuracy} %</b>`, `Tempo <b>${m.tempoBpm ?? "—"}</b>`, `Pulso <b>${m.evenness ?? "—"}/100</b>`, `Titubeos <b>${m.hesitations}</b>`, `Errores <b>${m.wrongNotes}</b>`, `Tiempo activo <b>${P.fmtSec(m.activeSec)}</b>`].map((x) => `<span>${x}</span>`).join("");
+        const numList = [`Precisión <b>${m.accuracy} %</b>`, `Tempo <b>${m.tempoBpm ?? "—"}</b>`, `Pulso <b>${m.evenness ?? "—"}/100</b>`, `Titubeos <b>${m.hesitations}</b>`, `Errores <b>${m.wrongNotes}</b>`, `Tiempo activo <b>${P.fmtSec(m.activeSec)}</b>`];
+        if (d.velocity) numList.push(`Velocity <b>${d.velocity.avg} (±${d.velocity.spread})</b>`);
+        if (d.legato) numList.push(`Legato <b>${d.legato.pct} %</b>`);
+        const nums = numList.map((x) => `<span>${x}</span>`).join("");
         return `<li class="card take-card pg-take${t.keep ? " is-fav" : ""}" data-id="${esc(t.id)}">
           <div class="take-top"><b>${esc(when)}</b>${t.keep ? `<span class="tag fav-tag">Favorita</span>` : ""}${t.hasAudio ? `<span class="tag audio-tag">${ic("wave", "sm")}Con audio</span>` : ""}</div>
           <div class="pg-tags">${tags}</div>
