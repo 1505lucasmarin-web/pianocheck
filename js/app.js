@@ -3255,7 +3255,7 @@ async function showResult() {
   const run = collectRun();
   const n = N(), range = passage && !isWholeRange(passage, n) ? { from: passage.from, to: passage.to } : null;
   const cov = coverage(steps, run.done);
-  const mist = summarizeMistakes(mistakes);
+  const mist = summarizeMistakes(mistakes, { limit: 1 });   // una sola cosa para mejorar: no frustrar con una lista
   const rec = { scoreId: current && current.id, accuracy: run.accuracy, status: run.status, total: steps.length, index: run.done, clean: run.clean, dirty: run.dirty, wrong: run.wrong, hands, range, loop: isLoop(), bpm: metroBpm, laps: laps.length, measuresDone: cov.measuresDone, measuresTotal: cov.measuresTotal, mode: "espera", weak: hardestMeasures(run.results, steps, run.errors).slice(0, 3).map((h) => ({ measure: h.measure, errors: h.errors })), mistakes: mist.map((i) => i.text), ...holdRec() };
   const { prev, saved } = await saveAttempt(rec);
   if (screen !== "practice") return;
@@ -3379,7 +3379,7 @@ async function showPulseResult() {
   const fin = loop ? res.laps > 0 : sum.total >= steps.length && steps.length > 0;
   const range = passage && !isWholeRange(passage, n) ? { from: passage.from, to: passage.to } : null;
   const cov = coverage(steps, loop ? (res.laps > 0 ? steps.length : sum.total) : sum.total);
-  const mist = summarizeMistakes(mistakes);
+  const mist = summarizeMistakes(mistakes, { limit: 1 });   // una sola cosa para mejorar: no frustrar con una lista
   const rec = {
     scoreId: current && current.id, accuracy: sum.pctCorrect, status: fin ? "finished" : "playing", total: steps.length, index: Math.min(steps.length, sum.total),
     clean: sum.ontime, dirty: sum.total - sum.ontime, wrong: sum.wrongNotes, hands, range, loop, bpm: metroBpm, laps: res.laps, measuresDone: cov.measuresDone, measuresTotal: cov.measuresTotal,
