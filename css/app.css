@@ -1716,3 +1716,7 @@ body.pro-blind #screen-practice .kb-box,
 body.pro-blind #screen-practice .stats-row,
 body.pro-blind #screen-practice .progress,
 body.pro-blind #screen-practice #lap-line{display:none!important}
+.th-barnav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0 0}
+.th-barnav .btn{min-width:48px;font-size:1.2rem}
+.th-barn{flex:1;text-align:center}
+.th-ideas summary{cursor:pointer;padding:4px 0}.th-ideas[open] summary{margin-bottom:8px}

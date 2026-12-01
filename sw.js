@@ -1,5 +1,5 @@
 // Service worker: precache del shell, cache-first con versión. Rutas relativas (subcarpeta de GitHub Pages).
-const VERSION = "pianocheck-v44";
+const VERSION = "pianocheck-v45";
 // Motor de transcripción (vendor/ pesado: TF.js recortado + modelo): NO va en el precache inicial; se guarda la primera vez que se usa,
 // en una caché aparte y versionada (subir el número si cambian esos archivos). Después funciona sin conexión.
 const ENGINE_CACHE = "pianocheck-engine-v1";
@@ -67,6 +67,7 @@ const SHELL = [
   "js/step-feedback.js",
   "js/synth.js",
   "js/teoria.js",
+  "js/preludio-bloques.js",
   "js/theory.js",
   "js/welcome.js",
   "icons/icon-192.png",

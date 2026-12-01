@@ -3,6 +3,8 @@
 import { KEYS, MAJOR_PATTERN, majorScale, scaleMidi, diatonicTriads, makeDegreeTasks, makeQualityQuiz, noteNameInKey, keyboardLabel } from './theory.js';
 import { createScaleRun, createTriadTask, scoreOf, streakDays } from './lessons.js';
 import { semitonesText } from './keyboard.js';
+import { bachPrelude } from './bach-prelude.js';
+import { chordsOf, chordName, movementText, noteLabel, IDEAS, PLAN, SOURCES } from './preludio-bloques.js';
 import { theorySummary, THEORY_PASS, masteredKeys, theoryDays, theoryDayKey } from './store.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -16,10 +18,13 @@ const armadura = (n) => (n === 0 ? 'Sin alteraciones' : n > 0 ? `${n} ${n === 1 
 export const LESSONS = [
   { id: 'escala', n: 1, title: 'La escala mayor', tab: '1 · La escala mayor' },
   { id: 'grados', n: 2, title: 'Los grados y sus acordes', tab: '2 · Grados y acordes' },
+  { id: 'preludio', n: 3, title: 'El Preludio en bloques', tab: '3 · Preludio en bloques' },
 ];
+const PRE = chordsOf(bachPrelude.versions[0].score);   // un acorde por compás del Preludio BWV 846
 const MODES = {
   escala: [['ver', 'Mirar'], ['tocala', 'Tocala'], ['armala', 'Armala vos']],
   grados: [['ver', 'Mirar'], ['grado', 'Tocá el grado'], ['quiz', 'Mayor/menor']],
+  preludio: [['ver', 'Mirar'], ['bloque', 'Tocá el acorde']],
 };
 const EXERCISE_OF = { tocala: 'tocala', armala: 'armala', grado: 'grado', quiz: 'quiz' };
 
@@ -43,7 +48,9 @@ export function createTheory(env) {
     run: null, finished: null, miss: null,
     deg: 0, tasks: [], ti: 0, task: null, taskClean: 0, taskDone: false, fb: null,
     quiz: null, listening: false, progress: { lessons: {} },
+    bar: 0, got: [], preWrong: 0, preClean: 0, preOk: false, preMsg: null,
   };
+  const isPre = () => S.lesson === 'preludio';
   let timer = 0;
   let active = false;
   let lastReady = null;
@@ -54,6 +61,7 @@ export function createTheory(env) {
 
   /* ---------- piano ---------- */
   function setRange() {
+    if (isPre()) { kb.setRange(36, 81); return; }
     if (S.lesson === 'escala') { const t = scaleMidi(S.key)[0]; kb.setRange(t - 3, t + 15); } else kb.setRange(57, 81);
   }
   function clearPiano() { kb.setHint(null); kb.setSteps([]); kb.setTargets([]); }
@@ -65,6 +73,14 @@ export function createTheory(env) {
   function syncPiano(focus = true) {
     const M = S.mode;
     let list = [], steps = [], focusList = [];
+    if (isPre()) {
+      const c = PRE[S.bar] || [];
+      if (M === 'ver') list = c.map((m) => ({ midi: m, label: '', done: false }));
+      else list = S.got.map((m) => ({ midi: m, label: '', done: true }));
+      kb.setSteps([]); kb.setTargets(list);
+      if (focus) kb.focus(c.length ? c : [60]);
+      return;
+    }
     if (S.lesson === 'escala') {
       if (M === 'ver') {
         list = scaleTargets(false);
@@ -118,6 +134,10 @@ export function createTheory(env) {
     const events = seq.map((m, i) => ({ step: i, beat: i, at: i * 0.5, dur: 0.55, midi: m, hand: 'rh' }));
     listen(events);
   }
+  function listenBar() {
+    const c = PRE[S.bar] || [];
+    listen(c.map((m, i) => ({ step: 0, beat: 0, at: i * 0.12, dur: 1.9, midi: m, hand: m < 60 ? 'lh' : 'rh' })));
+  }
   function listenChord(t) {
     const events = t.midi.map((m) => ({ step: 0, beat: 0, at: 0, dur: 1.7, midi: m, hand: 'rh' }));
     listen(events);
@@ -130,7 +150,10 @@ export function createTheory(env) {
     S.run = null; S.finished = null; S.miss = null; S.fb = null; S.task = null; S.quiz = null; S.taskDone = false;
     kb.setHint(null);
     setRange();
-    if (S.lesson === 'escala') {
+    S.got = []; S.preWrong = 0; S.preMsg = null;
+    if (isPre()) {
+      S.bar = 0; S.preClean = 0; S.preOk = false;
+    } else if (S.lesson === 'escala') {
       if (S.mode === 'tocala') S.run = createScaleRun(S.key, { direction: S.updown ? 'updown' : 'up' });
       else if (S.mode === 'armala') S.run = createScaleRun(S.key, { free: true });
     } else if (S.mode === 'grado') {
@@ -150,6 +173,7 @@ export function createTheory(env) {
   /* ---------- entrada de notas ---------- */
   function noteOn(m) {
     if (!active || S.listening) return;
+    if (isPre()) { if (S.mode === 'bloque') preNote(m); return; }
     if (S.mode === 'tocala' || S.mode === 'armala') scaleNote(m);
     else if (S.mode === 'grado') triadNote(m);
   }
@@ -173,6 +197,56 @@ export function createTheory(env) {
     kb.setHint(null); kb.flash(m, 'ok'); S.miss = null;
     if (ev.type === 'done') { finish(guided ? 'tocala' : 'armala', ev.result.correct, ev.result.total); return; }
     syncPiano(true); syncStatus(); updateLive();
+  }
+  function preNote(m) {
+    if (S.finished || S.preOk) return;
+    const c = PRE[S.bar];
+    if (S.got.includes(m)) return;
+    if (!c.includes(m)) {
+      S.preWrong++; kb.flash(m, 'bad');
+      S.preMsg = { kind: 'bad', text: `${noteLabel(m)} no es de este acorde. Mirá qué notas se quedan quietas respecto del compás anterior.` };
+    } else {
+      S.got.push(m); kb.flash(m, 'ok');
+      const n = c.length - S.got.length;
+      if (n > 0) S.preMsg = { kind: 'ok', text: `Va bien: ${n === 1 ? 'falta 1 nota' : `faltan ${n} notas`}.` };
+      else {
+        S.preOk = true; if (!S.preWrong) S.preClean++;
+        S.preMsg = { kind: 'good', text: `¡Bien! Compás ${S.bar + 1}: ${chordName(c)}${S.preWrong ? '. Con errores no suma al puntaje' : ''}.` };
+        timer = setTimeout(preNext, 1500);
+      }
+    }
+    syncPiano(false); syncStatus(); updateLive();
+  }
+  function preNext() {
+    clearTimers();
+    if (S.bar + 1 >= PRE.length) { S.finished = { exercise: 'bloque', ...scoreOf(S.preClean, PRE.length) }; S.preOk = false; render(); syncPiano(false); syncStatus(); return; }
+    S.bar++; S.got = []; S.preWrong = 0; S.preOk = false; S.preMsg = null;
+    render(); syncPiano(true); syncStatus();
+  }
+  function goBar(d) {
+    const nb = Math.max(0, Math.min(PRE.length - 1, S.bar + d));
+    if (nb === S.bar) return;
+    stopListening(true); clearTimers(); S.bar = nb; S.got = []; S.preWrong = 0; S.preOk = false; S.preMsg = null;
+    render(); syncPiano(true); syncStatus();
+  }
+  function preHtml() {
+    const c = PRE[S.bar] || [], prev = S.bar ? PRE[S.bar - 1] : null;
+    const nav = `<div class="row th-barnav"><button class="btn" data-act="prebar" data-v="-1" ${S.bar ? '' : 'disabled'} aria-label="Compás anterior">‹</button><b class="th-barn">Compás ${S.bar + 1} de ${PRE.length}</b><button class="btn" data-act="prebar" data-v="1" ${S.bar + 1 < PRE.length ? '' : 'disabled'} aria-label="Compás siguiente">›</button></div>`;
+    if (S.mode === 'ver') {
+      return nav + `<section class="th-prompt"><span class="th-q">Acorde del compás</span><b class="th-ask">${esc(chordName(c))}</b>
+        <p class="th-sub">${esc(c.map(noteLabel).join(' · '))}</p><p class="th-small">${esc(movementText(prev, c))}</p>
+        <p class="th-small">Los nombres son orientativos: lo que importa es qué notas se quedan y cuáles se mueven.</p></section>`;
+    }
+    if (S.finished) {
+      const f = S.finished;
+      return `<section class="th-result" role="status"><b class="trh">${f.pct === 100 ? '¡Perfecto!' : 'Terminaste'}</b><p><span class="trs">${f.correct} de ${f.total}</span> acordes a la primera · ${f.pct}%</p>
+        <div class="row wrap"><button class="btn primary" data-act="again">Repetir</button></div></section>`;
+    }
+    const fb = S.preMsg ? `<p class="th-fb ${S.preMsg.kind}" id="th-fb" role="status">${esc(S.preMsg.text)}</p>` : `<p class="th-fb" id="th-fb" role="status">Tocá todas las notas del acorde juntas, en el orden que quieras.</p>`;
+    return nav + `<section class="th-prompt"><span class="th-q">Compás ${S.bar + 1}</span><b class="th-ask">${esc(chordName(c))}</b><p class="th-sub">${c.length} notas · ${esc(movementText(prev, c))}</p>${fb}</section>`;
+  }
+  function preIntro() {
+    return `<details class="th-card th-ideas"><summary><b>Las ideas de la clase</b></summary>${IDEAS.map((i) => `<p><b>${esc(i.t)}.</b> ${esc(i.p)}</p>`).join('')}<p><b>Plan para practicar en paralelo</b></p><ol class="th-plan">${PLAN.map((x) => `<li>${esc(x)}</li>`).join('')}</ol><p class="th-small">Fuentes: ${SOURCES.map((x) => `<a href="${x.u}" target="_blank" rel="noopener">${esc(x.t)}</a>`).join(' · ')}</p></details>`;
   }
   function triadHint(t, wrongCount, played) {
     return wrongCount <= 1
@@ -355,6 +429,7 @@ export function createTheory(env) {
   function render() {
     if (!active) return;
     keepUi((body) => {
+      if (isPre()) { body.innerHTML = lessonTabs() + modeTabs() + `<div id="th-live" class="th-live">${preHtml()}</div>` + (S.mode === 'ver' ? preIntro() : ''); return; }
       body.innerHTML = lessonTabs() + progressLine() + modeTabs() + (S.mode === 'ver' ? introHtml() : '') + keySel() + `<div id="th-live" class="th-live">${liveHtml()}</div>`;
       centerKey();
     });
@@ -362,12 +437,19 @@ export function createTheory(env) {
   function updateLive() {
     if (!active) return;
     const live = $('th-live'); if (!live) { render(); return; }
-    keepUi(() => { live.innerHTML = liveHtml(); });
+    keepUi(() => { live.innerHTML = isPre() ? preHtml() : liveHtml(); });
   }
 
   /* ---------- panel de estado (junto al piano) ---------- */
   function statusInfo() {
     const key = keyObj(S.key), M = S.mode;
+    if (isPre()) {
+      if (S.listening) return { label: 'Escuchando', name: chordName(PRE[S.bar]), sub: 'Tocá Detener para volver', cls: 'listen' };
+      if (S.finished) return { label: 'Terminaste', name: `${S.finished.correct} de ${S.finished.total}`, sub: `${S.finished.pct}%`, cls: '' };
+      const c = PRE[S.bar];
+      if (M === 'ver') return { label: `Compás ${S.bar + 1}`, name: chordName(c), sub: `${c.length} notas` };
+      return { label: `Compás ${S.bar + 1} de ${PRE.length}`, name: chordName(c), sub: S.preMsg ? S.preMsg.text.slice(0, 48) : 'Todas juntas', cls: S.preMsg && S.preMsg.kind === 'bad' ? 'bad' : '' };
+    }
     if (S.listening) return { label: 'Escuchando', name: S.lesson === 'escala' ? key.name : diatonicTriads(S.key)[S.deg].name, sub: 'Tocá Detener para volver', cls: 'listen' };
     if (S.finished) return { label: 'Terminaste', name: `${S.finished.correct} de ${S.finished.total}`, sub: `${S.finished.pct}%`, cls: '' };
     if (S.lesson === 'escala') {
@@ -400,6 +482,7 @@ export function createTheory(env) {
   }
   function progressFrac() {
     if (S.finished) return 1;
+    if (isPre()) return S.mode === 'bloque' ? (S.bar + (S.preOk ? 1 : 0)) / PRE.length : S.bar / (PRE.length - 1);
     const M = S.mode;
     if (M === 'tocala' || M === 'armala') return S.run ? S.run.index / S.run.total : 0;
     if (M === 'grado') return S.tasks.length ? (S.ti + (S.taskDone ? 1 : 0)) / S.tasks.length : 0;
@@ -410,6 +493,7 @@ export function createTheory(env) {
     const M = S.mode;
     if (S.listening) return { t: 'Detener', icon: 'stop' };
     if (S.finished) return null;
+    if (isPre()) return M === 'ver' ? { t: 'Escuchar', icon: 'ear' } : { t: 'Escuchar', icon: 'ear' };
     if (M === 'ver') return { t: 'Escuchar', icon: 'ear' };
     if (M === 'tocala' || M === 'armala') return { t: 'Reiniciar', icon: 'restart' };
     if (M === 'grado') return S.taskDone ? null : { t: 'Saltar', icon: 'skip' };
@@ -431,6 +515,7 @@ export function createTheory(env) {
   function onAux() {
     if (S.listening) { stopListening(); return; }
     const M = S.mode;
+    if (isPre()) { listenBar(); return; }
     if (M === 'ver') { S.lesson === 'escala' ? listenScale() : listenChord(diatonicTriads(S.key)[S.deg]); }
     else if (M === 'tocala' || M === 'armala') startMode();
     else if (M === 'grado') {
@@ -454,6 +539,7 @@ export function createTheory(env) {
       listenChord(diatonicTriads(S.key)[S.deg]);
     } else if (act === 'again') startMode();
     else if (act === 'nextkey') { const i = KEYS.findIndex((k) => k.id === S.key); S.key = KEYS[(i + 1) % KEYS.length].id; startMode(); }
+    else if (act === 'prebar') goBar(+v);
     else if (act === 'opt') answerQuiz(v);
     else if (act === 'qnext') nextQuiz();
     else if (act === 'kbd') env.enableOnscreen();
@@ -475,6 +561,7 @@ export function createTheory(env) {
     /** Notas esperadas para el micrófono (sin anticipar nada en pantalla). */
     expected() {
       if (!active || S.finished) return [];
+      if (isPre()) return S.mode === 'bloque' && !S.preOk ? PRE[S.bar].filter((m) => !S.got.includes(m)) : [];
       if (S.mode === 'tocala' || S.mode === 'armala') { const e = S.run && S.run.expected(); return e == null ? [] : [e]; }
       if (S.mode === 'grado' && S.task && !S.taskDone) return S.task.missingPcs().map((pc) => 60 + pc);
       return [];
