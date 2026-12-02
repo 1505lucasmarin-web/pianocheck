@@ -37,6 +37,7 @@ import { generateSightExercise, nextSightLevel, SIGHT_LEVELS } from "./sightread
 import { buildTake, takeMetrics, dynamicsMetrics, MAX_TAKE_MS, MAX_TAKE_EVENTS } from "./takes.js";
 import { createProgressScreen } from "./progress-screen.js";
 import { createLibraryScreen } from "./library-screen.js";
+import { createPracticeScreen } from "./practice-screen.js";
 import { createSynth } from "./synth.js";
 import { LIB_LIMITS } from "./mylib.js";
 import { createAnnotateUI } from "./annotate-ui.js";
