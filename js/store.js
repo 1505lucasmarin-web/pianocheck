@@ -4,7 +4,29 @@ import { pruneTakes as _pruneTakes } from './takes.js';
 import { applyTakeToReview as _applyTakeToReview } from './spaced.js';
 import { sumLogs } from './sync-core.js';
 const DB_NAME = 'pianocheck';
-const DB_VERSION = 4;   // v4: store "review" (cola de repaso espaciada, una entrada por partitura). Migración aditiva: no toca lo existente.
+/**
+ * Esquema versionado de IndexedDB. Cada versión suma lo suyo según `oldVersion` (la versión que ya tenía el
+ * navegador): así queda explícito qué cambió en cada una, en vez de "crear si no existe" disperso. Historia:
+ * v1: stores "scores" (partituras) y "settings" (ajustes y datos sueltos, clave externa).
+ * v2: store "attempts" (historial de intentos), índice "scoreId".
+ * v3: stores "takes" (tomas, con eventos e índices "scoreId"/"day") y "takeAudio" (sus audios).
+ * v4: store "review" (cola de repaso espaciada, Leitner; clave = scoreId).
+ * Hasta acá, todos los cambios de forma de un registro (campos nuevos en una toma, por ejemplo) se resolvieron
+ * leyendo con valores por defecto en el lugar que los usa (ver takes.js buildTake), no transformando lo guardado.
+ * Si una futura versión necesita un backfill real sobre datos ya guardados, es acá donde va: dentro del bloque
+ * `if (oldVersion < N)` que corresponda, usando `tx` (la transacción de upgrade) para leer y reescribir.
+ */
+const DB_VERSION = 4;
+function migrate(db, tx, oldVersion) {
+  if (oldVersion < 1) { db.createObjectStore('scores', { keyPath: 'id' }); db.createObjectStore('settings'); }
+  if (oldVersion < 2) db.createObjectStore('attempts', { keyPath: 'id' }).createIndex('scoreId', 'scoreId');
+  if (oldVersion < 3) {
+    const ts = db.createObjectStore('takes', { keyPath: 'id' });
+    ts.createIndex('scoreId', 'scoreId'); ts.createIndex('day', 'day');
+    db.createObjectStore('takeAudio');   // clave = id de la toma; valor = { blob, mime }
+  }
+  if (oldVersion < 4) db.createObjectStore('review');   // clave = scoreId; valor = { [compás]: {box, dueDay, lastCleanDay, lastErrorDay} }
+}
 let dbPromise = null;
 
 /* ---- aviso de cambios para la sincronización (sync.js se engancha con onChange; sin cuenta no hace nada) ---- */
@@ -19,15 +41,7 @@ function openDb() {
     dbPromise = new Promise((resolve, reject) => {
       if (typeof indexedDB === 'undefined') { reject(new Error('Este navegador no soporta almacenamiento local (IndexedDB).')); return; }
       const req = indexedDB.open(DB_NAME, DB_VERSION);
-      req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains('scores')) db.createObjectStore('scores', { keyPath: 'id' });
-        if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings'); // clave externa
-        if (!db.objectStoreNames.contains('attempts')) db.createObjectStore('attempts', { keyPath: 'id' }).createIndex('scoreId', 'scoreId');
-        if (!db.objectStoreNames.contains('takes')) { const ts = db.createObjectStore('takes', { keyPath: 'id' }); ts.createIndex('scoreId', 'scoreId'); ts.createIndex('day', 'day'); }
-        if (!db.objectStoreNames.contains('takeAudio')) db.createObjectStore('takeAudio');   // clave = id de la toma; valor = { blob, mime }
-        if (!db.objectStoreNames.contains('review')) db.createObjectStore('review');   // clave = scoreId; valor = { [compás]: {box, dueDay, lastCleanDay, lastErrorDay} }
-      };
+      req.onupgradeneeded = (ev) => migrate(req.result, req.transaction, ev.oldVersion);
       req.onsuccess = () => {
         const db = req.result;
         db.onversionchange = () => { db.close(); dbPromise = null; };

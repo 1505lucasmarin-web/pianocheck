@@ -1,4 +1,10 @@
 // Sincronización entre dispositivos: lógica pura (sin DOM, sin IndexedDB, sin Firebase).
+// Esquema versionado (ver store.js): un campo nuevo en SYNC_SETTINGS o en un documento de COLLECTIONS se lee con
+// su valor por defecto en el dispositivo que todavía no lo tiene (no hace falta migrar Firestore mismo). Ojo:
+// latencyMs (ajuste nuevo de esta auditoría) queda fuera de SYNC_SETTINGS a propósito: es del dispositivo (la
+// latencia de audio es de este equipo, no tendría sentido copiarla a otro). smartMetro quedó afuera por ahora
+// también, sin una razón tan tajante; si se quiere que viaje entre dispositivos, sumarlo a la lista es seguro
+// (un dispositivo viejo que no lo conoce simplemente no lo aplica).
 export const MAX_DOC_CHARS = 900000;          // Firestore limita cada documento a ~1 MiB
 export const PULL_OVERLAP_MS = 5 * 60000;      // se re-lee un margen por si los relojes de los dispositivos difieren
 export const COLLECTIONS = { score: 'scores', anno: 'annos', attempt: 'attempts', take: 'takes', audio: 'audio', theory: 'meta', settings: 'meta', practice: 'practice' };
