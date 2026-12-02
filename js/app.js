@@ -30,7 +30,8 @@ import { detectIssues, needsImportCheck } from "./issues.js";
 import { buildTaskFile, serializeTask, parseTaskFile, taskFileName, describeTask, MAX_TASK_BYTES, MAX_TASK_TEXT } from "./task.js";
 import { buildSummary } from "./summary.js";
 import { summarizeMistakes, measuresToPractice, groupRanges } from "./mistakes.js";
-import { createTimeTracker, splitByDay, formatDuration, totals as ptTotals, TEORIA_ID, LIBRE_ID, DEFAULT_IDLE_MS, normalizeLog } from "./practice-time.js";
+import { createTimeTracker, splitByDay, formatDuration, totals as ptTotals, TEORIA_ID, LIBRE_ID, DEFAULT_IDLE_MS, normalizeLog, dayKey } from "./practice-time.js";
+import { dueMeasures } from "./spaced.js";
 import { buildTake, takeMetrics, dynamicsMetrics, MAX_TAKE_MS, MAX_TAKE_EVENTS } from "./takes.js";
 import { createProgressScreen } from "./progress-screen.js";
 import { createSynth } from "./synth.js";
@@ -60,6 +61,7 @@ const store = {
   saveSettings: async (o) => (await lazy("store")).saveSettings(o),
   addAttempt: async (a) => (await lazy("store")).addAttempt(a),
   summaries: async () => { try { return await (await lazy("store")).attemptSummaries(); } catch (e) { return {}; } },
+  reviews: async () => { try { return await (await lazy("store")).allReviews(); } catch (e) { return []; } },
   attempts: async (id) => { try { return await (await lazy("store")).listAttempts(id); } catch (e) { return []; } },
   theory: async () => (await lazy("store")).getTheoryProgress(),
   saveTheory: async (...a) => (await lazy("store")).saveTheoryResult(...a),
@@ -323,6 +325,33 @@ function cardHtml(s, demo, sum) {
     ${!demo && /^https?:\/\//i.test(s.sourceUrl || "") ? `<a class="btn btn-sec" href="${esc(s.sourceUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Abrir el original de ${title} (se abre en otra pestaña)" title="Abrir el original">${ic("ext", "sm")}<span class="card-lbl">Abrir original</span></a>` : ""}
     ${demo ? `<button class="btn" data-act="adddemo">${ic("plus", "sm")}Agregar a mi biblioteca</button><button class="btn" data-act="demokb" aria-label="Probar la demo con el teclado de pantalla">${ic("midi", "sm")}Probar con el teclado de pantalla</button>` : `<button class="btn btn-sec" data-act="edit" aria-label="Editar ${title}" title="Editar">${ic("pencil", "sm")}<span class="card-lbl">Editar</span></button><button class="btn icon btn-sec" data-act="arrange" aria-label="Arreglo de ${title}: solo melodía o acompañamiento" title="Arreglo">${ic("sliders")}</button><button class="btn icon btn-sec" data-act="task" aria-label="Crear tarea con ${title}" title="Crear tarea">${ic("clip")}</button><button class="btn icon danger btn-sec" data-act="del" aria-label="Eliminar ${title}" title="Eliminar">${ic("trash")}</button>`}</div></li>`;
 }
+/** Tarjeta «Repaso de hoy»: compases con error o titubeo a los que ya les toca repasar (Leitner, ver spaced.js). */
+async function renderReviewCard(list) {
+  const card = $("review-card");
+  let reviews = [];
+  try { reviews = await store.reviews(); } catch (e) { card.hidden = true; return; }
+  const today = dayKey();
+  const lines = [];
+  for (const r of reviews) {
+    const sc = list.find((x) => x.id === r.scoreId);
+    if (!sc) continue;
+    const due = dueMeasures(r.measures, today);
+    for (const rg of groupRanges(due)) lines.push({ id: sc.id, title: sc.title || "Sin título", ...rg });
+  }
+  card.hidden = !lines.length;
+  if (!lines.length) { $("review-list").innerHTML = ""; return; }
+  $("review-list").innerHTML = lines.slice(0, 6).map((l) => {
+    const where = l.from === l.to ? `Compás ${l.from + 1}` : `Compases ${rangeText(l)}`;
+    return `<li><b>${esc(l.title)}</b><span>${esc(where)}</span><button class="btn sm primary" type="button" data-id="${esc(l.id)}" data-from="${l.from}" data-to="${l.to}">Practicar</button></li>`;
+  }).join("");
+}
+$("review-list").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-id]"); if (!b) return;
+  try {
+    const sc = await resolveScore(b.dataset.id);
+    startPractice(sc, { passage: { from: +b.dataset.from, to: +b.dataset.to, loop: true } });
+  } catch (err) { toast("Error: " + err.message, 4000); }
+});
 let _bundled = null;
 const bundledIds = () => (_bundled ||= new Set([demoScore.id, ...PIECES.flatMap((p) => p.versions.map((v) => v.score.id))]));
 let continueInfo = null;
@@ -366,6 +395,7 @@ async function refreshLibrary() {
     $("continue-sub").textContent = [where, c.hands === "rh" ? "Mano derecha" : c.hands === "lh" ? "Mano izquierda" : "Ambas manos", c.bpm ? `♩ ${c.bpm}` : ""].filter(Boolean).join(" · ");
     $("continue-go").setAttribute("aria-label", `Continuar práctica de ${(sc && sc.title) || "la pieza"}: ${$("continue-sub").textContent}`);
   }
+  renderReviewCard(list).catch(() => {});
   renderSearchCard();
   refreshTheoryCard();
   const tk = settings.tasks || {}, tIds = Object.keys(tk).filter((id) => list.some((x) => x.id === id)).sort((p, q) => (tk[q].at || 0) - (tk[p].at || 0));
@@ -3867,7 +3897,9 @@ async function takeEnd(rec) {
     st.pruneTakesNow().catch(() => {});
   }
   const steps = buildSteps(current, take.hands);
-  return { take, saved: saveOn, metrics: takeMetrics(take, steps), dynamics: dynamicsMetrics(take, steps) };
+  const metrics = takeMetrics(take, steps);
+  st.recordTakeForReview(take.scoreId, metrics.perMeasure).catch((e) => console.warn("Cola de repaso:", e.message));
+  return { take, saved: saveOn, metrics, dynamics: dynamicsMetrics(take, steps) };
 }
 /** Línea «Toma guardada · 1 min 42 s · ♩ 58 efectivo · pulso 81/100 · legato 76 %» en el Resultado. Velocity y legato
  * son post-toma a propósito (no se muestran en vivo): no fingen precisión en vivo que no se puede dar. */

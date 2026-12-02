@@ -1,9 +1,10 @@
-// Persistencia local en IndexedDB: base "pianocheck", stores "scores", "settings", "attempts", "takes" y "takeAudio".
-import { addSession, mergeLogs, normalizeLog, scoreSeconds as _scoreSeconds, totals as _totals } from './practice-time.js';
+// Persistencia local en IndexedDB: base "pianocheck", stores "scores", "settings", "attempts", "takes", "takeAudio" y "review".
+import { addSession, mergeLogs, normalizeLog, scoreSeconds as _scoreSeconds, totals as _totals, dayKey } from './practice-time.js';
 import { pruneTakes as _pruneTakes } from './takes.js';
+import { applyTakeToReview as _applyTakeToReview } from './spaced.js';
 import { sumLogs } from './sync-core.js';
 const DB_NAME = 'pianocheck';
-const DB_VERSION = 3;   // v3: stores "takes" (tomas) y "takeAudio" (audios). Migración aditiva: no toca lo existente.
+const DB_VERSION = 4;   // v4: store "review" (cola de repaso espaciada, una entrada por partitura). Migración aditiva: no toca lo existente.
 let dbPromise = null;
 
 /* ---- aviso de cambios para la sincronización (sync.js se engancha con onChange; sin cuenta no hace nada) ---- */
@@ -25,6 +26,7 @@ function openDb() {
         if (!db.objectStoreNames.contains('attempts')) db.createObjectStore('attempts', { keyPath: 'id' }).createIndex('scoreId', 'scoreId');
         if (!db.objectStoreNames.contains('takes')) { const ts = db.createObjectStore('takes', { keyPath: 'id' }); ts.createIndex('scoreId', 'scoreId'); ts.createIndex('day', 'day'); }
         if (!db.objectStoreNames.contains('takeAudio')) db.createObjectStore('takeAudio');   // clave = id de la toma; valor = { blob, mime }
+        if (!db.objectStoreNames.contains('review')) db.createObjectStore('review');   // clave = scoreId; valor = { [compás]: {box, dueDay, lastCleanDay, lastErrorDay} }
       };
       req.onsuccess = () => {
         const db = req.result;
@@ -124,6 +126,7 @@ export async function deleteScore(id) {
   try { await deleteAttempts(id); } catch (e) { /* sin historial */ }
   try { await deleteAnnotations(id); } catch (e) { /* sin anotaciones */ }
   try { await deleteTakesOf(id); } catch (e) { /* sin tomas */ }
+  try { await deleteReview(id); } catch (e) { /* sin cola de repaso */ }
 }
 
 /* ---- anotaciones a mano (clave "anno:<id de partitura>" del store de ajustes: no cambia el esquema de la base) ---- */
@@ -419,6 +422,36 @@ export async function deleteTakeAudio(takeId) {
 export async function practiceSecondsOf(scoreId) {
   return _scoreSeconds(await getPracticeLog(), scoreId);
 }
+
+/* ---- cola de repaso espaciada (Leitner simple, por compás; ver spaced.js) ---- */
+/** Registro de repaso de una partitura: { [compás]: {box, dueDay, lastCleanDay, lastErrorDay} }, {} si no tiene. */
+export async function getReview(scoreId) {
+  return (await run('review', 'readonly', (s) => s.get(scoreId))) || {};
+}
+async function saveReviewRaw(scoreId, measures) {
+  await run('review', 'readwrite', (s) => (measures && Object.keys(measures).length ? s.put(measures, scoreId) : s.delete(scoreId)));
+  ping('review', scoreId);
+}
+/** Aplica una toma (su takeMetrics().perMeasure) a la cola de repaso de esa partitura y la guarda. */
+export async function recordTakeForReview(scoreId, perMeasure, today = dayKey()) {
+  if (!scoreId || !perMeasure || !perMeasure.length) return;
+  const measures = await getReview(scoreId);
+  await saveReviewRaw(scoreId, _applyTakeToReview(measures, perMeasure, today));
+}
+/** [{ scoreId, measures }] de todas las partituras con algo pendiente en la cola. */
+export async function allReviews() {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('review', 'readonly'), s = tx.objectStore('review');
+    const rKeys = s.getAllKeys(), rVals = s.getAll();
+    let keys = [], vals = [];
+    rKeys.onsuccess = () => { keys = rKeys.result; };
+    rVals.onsuccess = () => { vals = rVals.result; };
+    tx.oncomplete = () => resolve(keys.map((k, i) => ({ scoreId: k, measures: vals[i] })));
+    tx.onerror = () => reject(tx.error);
+  });
+}
+export async function deleteReview(scoreId) { await run('review', 'readwrite', (s) => s.delete(scoreId)); ping('review', scoreId); }
 
 /* ---- páginas ya preparadas de un PDF pendiente (para no volver a convertirlo al retomar) ---- */
 export async function getPdfPages(jobId) { return (await run('settings', 'readonly', (s) => s.get('pdfpages:' + jobId))) || null; }
