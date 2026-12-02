@@ -1,6 +1,9 @@
 // Pantallas de "Transcribir desde un audio" y "Grabar la melodía" (sobre js/transcribe.js, js/transcribe-core.js y js/capture.js).
 // Un solo panel (#sheet-tx) con etapas: choose → recording → progress → result; take → taking → result.
 // Todo se procesa en el dispositivo: el audio nunca se sube y no se descarga audio de otros servicios.
+// Pipeline de importación congelado (decisión 2026-12-01, ver docs/AUDITORIA.md): sin features nuevas acá (ni en
+// omr.js, transcribe-core.js, importers.js, pdf-progress.js, links.js) hasta que la parte pedagógica esté más
+// resuelta. Arreglar bugs sí; agregar funcionalidad, no.
 import { createTake, takeToScore } from "./capture.js";
 import { createMetronome } from "./metronome.js";
 import { midiName, keyToMidi } from "./model.js";
