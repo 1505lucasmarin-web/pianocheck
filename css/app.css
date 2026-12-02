@@ -335,7 +335,7 @@ input[type=range]{display:block;width:100%;min-height:44px;accent-color:var(--ac
 /* ---- utilidades que vivían en bloques reemplazados ---- */
 .seg.opts{width:100%;margin-top:6px}.seg.opts button{flex:1;min-width:0}
 .seg.opts.size button{font-family:var(--serif)}
-.seg.opts.size button:nth-child(1){font-size:.8rem}.seg.opts.size button:nth-child(2){font-size:1.05rem}.seg.opts.size button:nth-child(3){font-size:1.35rem}
+.seg.opts.size button:nth-child(1){font-size:.8rem}.seg.opts.size button:nth-child(2){font-size:1.05rem}.seg.opts.size button:nth-child(3){font-size:1.35rem}.seg.opts.size button:nth-child(4){font-size:1.65rem}
 .field-t{display:block;margin:12px 0 0;color:var(--mut);font-size:.92rem}
 .btn.sm{min-height:38px;padding:4px 12px;font-size:.9rem}
 .link-btn{background:none;border:0;color:var(--acc);margin-top:10px;padding:6px 4px;text-decoration:underline;text-underline-offset:3px}
