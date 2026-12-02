@@ -5,7 +5,7 @@ import { buildSteps } from '../js/model.js';
 import { createSession } from '../js/engine.js';
 import {
   normRange, rangeText, passageSteps, stepsForPassage, currentPair, hardestMeasures, suggestPassage, coverage,
-  measureSummary, harderHand, handsWithNotes, attemptKey, sameKind, equivalentAttempts, bestEquivalent, nextAction, mergePractice, latestPractice,
+  measureSummary, harderHand, handsWithNotes, attemptKey, sameKind, equivalentAttempts, bestEquivalent, nextAction, mergePractice, latestPractice, rememberedMode,
 } from '../js/passage.js';
 import { summarizeAttempts } from '../js/store.js';
 
@@ -195,4 +195,14 @@ test('mergePractice / latestPractice: último por partitura, tope y existencia',
   assert.equal(latestPractice({}, () => true), null);
   let big = {}; for (let i = 0; i < 40; i++) big = mergePractice(big, 'k' + i, { at: i + 1 });
   assert.equal(Object.keys(big).length, 30); assert.ok(!('k0' in big) && 'k39' in big);
+});
+
+test('rememberedMode: el último modo guardado de esa partitura, o null si nunca se practicó o el dato es raro', () => {
+  const m = mergePractice({}, 'a', { mode: 'pulso', at: 100 });
+  assert.equal(rememberedMode(m, 'a'), 'pulso');
+  assert.equal(rememberedMode(m, 'otra'), null);
+  assert.equal(rememberedMode({}, 'a'), null);
+  assert.equal(rememberedMode(null, 'a'), null);
+  const raro = mergePractice({}, 'b', { mode: 'rara', at: 100 });
+  assert.equal(rememberedMode(raro, 'b'), null);
 });

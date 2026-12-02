@@ -167,3 +167,12 @@ export function latestPractice(map, exists = () => true) {
   const ids = Object.keys(map || {}).filter((k) => map[k] && map[k].at && exists(k)).sort((p, q) => map[q].at - map[p].at);
   return ids.length ? { id: ids[0], ...map[ids[0]] } : null;
 }
+/**
+ * Modo recordado de esa partitura (el último con el que se practicó), o null si nunca se practicó o el dato
+ * quedó corrupto. "Te espero" y "A pulso" son etapas (descubrir → objetivo): si ya se pasó a "A pulso", un
+ * «Practicar» nuevo (sin pasaje ni retomar explícito) arranca ahí en vez de volver siempre a "Te espero".
+ */
+export function rememberedMode(lastPractice, scoreId) {
+  const e = lastPractice && lastPractice[scoreId];
+  return e && (e.mode === "pulso" || e.mode === "espera") ? e.mode : null;
+}

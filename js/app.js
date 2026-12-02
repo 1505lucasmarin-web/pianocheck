@@ -14,7 +14,7 @@ import { createKeyboard, describeMove, nearestMissing, computeRange } from "./ke
 import { findPhrases, phraseAt, repeatNotice, measureRangeText } from "./phrases.js";
 import { phraseColor } from "./render.js";
 import { buildShareUrl, decodeCfg, extractToken, maskKey, PROVIDER_NAMES } from "./share.js";
-import { sameKind, normRange, isWholeRange, rangeText, passageSteps, currentPair, hardestMeasures, coverage, measureSummary, harderHand, handsWithNotes, attemptKey, equivalentAttempts, bestEquivalent, nextAction, mergePractice, latestPractice } from "./passage.js";
+import { sameKind, normRange, isWholeRange, rangeText, passageSteps, currentPair, hardestMeasures, coverage, measureSummary, harderHand, handsWithNotes, attemptKey, equivalentAttempts, bestEquivalent, nextAction, mergePractice, latestPractice, rememberedMode } from "./passage.js";
 import { clickUnit, createPlayer } from "./playback.js";
 import { createListen } from "./listen.js";
 import { createTheory } from "./teoria.js";
@@ -2324,7 +2324,7 @@ function startPractice(score, o = {}) {
   if (passage && !passage.loop && passage.from === 0) passage = null;
   syncHandsSeg();
   $("practice-title").textContent = score.title || "Práctica";
-  let md = normMode(o.mode || (r && r.mode));
+  let md = normMode(o.mode || (r && r.mode) || rememberedMode(settings.lastPractice, score.id));
   if (md === "pulso" && mic && mic.running) { toast("A pulso todavía no funciona con micrófono. Seguís en «Te espero».", 4800); md = "espera"; }
   practiceMode = md;
   activeTask = o.task || null; taskBannerOff = false;
