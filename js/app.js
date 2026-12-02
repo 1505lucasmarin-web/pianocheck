@@ -24,7 +24,7 @@ import { parseMusicLink, resolveSong } from "./links.js";
 import { searchSong, fetchEditionFile, classifyFailure, buildSearchLinks } from "./catalog.js";
 import { PIECES, getPieceScore } from "./pieces.js";
 import { analyzeScore, melodyOnly, addAccompaniment } from "./arrange.js";
-import { windowFor, DEFAULT_WINDOW, measureStarts, measureStates, createPulse, beatMs, normMode, TIMING_ES, devText, trendText, timingAction, MODE_NAMES, calibrateLatency } from "./timing.js";
+import { windowFor, DEFAULT_WINDOW, measureStarts, measureStates, createPulse, beatMs, normMode, TIMING_ES, devText, trendText, timingAction, MODE_NAMES, calibrateLatency, smartMetroStep } from "./timing.js";
 import { setDuration, toggleTie, suggestTies, applySuggestedTies, diffAgainst, repairFromReference, moveHand, setFinger, shiftPitch, deleteNote, insertEvent, setComment, setReviewed, createHistory } from "./review.js";
 import { detectIssues, needsImportCheck } from "./issues.js";
 import { buildTaskFile, serializeTask, parseTaskFile, taskFileName, describeTask, MAX_TASK_BYTES, MAX_TASK_TEXT } from "./task.js";
@@ -65,7 +65,7 @@ const store = {
   saveTheory: async (...a) => (await lazy("store")).saveTheoryResult(...a),
 };
 
-const DEFAULT_SETTINGS = { provider: "anthropic", apiKey: "", model: "", onscreenKeyboard: false, micSensitivity: 0.5, seenConnectHint: false, guide: true, showPhrases: true, scoreView: "continua", scoreTheme: "hoja", scoreSize: "mediano", countIn: false, lastPractice: {}, pulseWindow: 120, tasks: {}, hideMarks: false, lastSearch: null, timbre: "piano", listenSpeed: 1, listenRepeat: false, listenHands: "both", listenMetro: false, listenCountIn: false, listenMuteMine: false, listenAlong: false, listenVolume: 0.8, holdMode: "mostrar", showPaid: false, saveTakes: true, stopOnMiss: false, lastBpm: 0, annoScale: 1, proMode: false, latencyMs: null };
+const DEFAULT_SETTINGS = { provider: "anthropic", apiKey: "", model: "", onscreenKeyboard: false, micSensitivity: 0.5, seenConnectHint: false, guide: true, showPhrases: true, scoreView: "continua", scoreTheme: "hoja", scoreSize: "mediano", countIn: false, lastPractice: {}, pulseWindow: 120, tasks: {}, hideMarks: false, lastSearch: null, timbre: "piano", listenSpeed: 1, listenRepeat: false, listenHands: "both", listenMetro: false, listenCountIn: false, listenMuteMine: false, listenAlong: false, listenVolume: 0.8, holdMode: "mostrar", showPaid: false, saveTakes: true, stopOnMiss: false, lastBpm: 0, annoScale: 1, proMode: false, latencyMs: null, smartMetro: false };
 let settings = { ...DEFAULT_SETTINGS };
 let current = null;      // partitura en práctica / revisión
 let hands = "both";
@@ -2089,6 +2089,7 @@ $("stop-miss").addEventListener("change", (e) => {
   updatePracticeUi();
 });
 $("metro-toggle").addEventListener("change", (e) => { if (e.target.checked) metro.start(); else metro.stop(); syncMetroUi(); });
+$("lp-smart").addEventListener("change", (e) => { settings.smartMetro = e.target.checked; store.saveSettings({ smartMetro: settings.smartMetro }).catch(() => {}); });
 const startMode = () => settings.practiceStart || ((settings.countIn || isPulso()) ? "count" : "first");
 const entryUnit = () => clickUnit(current?.timeSig);
 const entryBeats = () => Math.max(1, Math.round(measureStarts(current).barLen / entryUnit()));
@@ -2298,6 +2299,16 @@ let passage = null;                    // null = pieza entera; { from, to, loop 
 let allSteps = [];                     // todos los pasos de la partitura para las manos elegidas (los usa el render)
 let paused = false, listening = false, missView = null, attemptSaved = false, finishTimer = 0, lapTimer = 0;
 let laps = [];                         // vueltas completas del bucle: [{ clean, wrong }]
+let smartStreak = 0;                   // metrónomo inteligente: vueltas limpias seguidas del bucle en curso
+/** Metrónomo inteligente (ajuste «smartMetro»): sube el tempo tras unas vueltas limpias, lo baja ante un error. Sólo en bucle. */
+function applySmartMetro(clean) {
+  if (!settings.smartMetro || !isLoop()) return;
+  const r = smartMetroStep({ bpm: metroBpm, streak: smartStreak }, clean);
+  smartStreak = r.streak;
+  if (!r.changed) return;
+  setMetroBpm(r.bpm, true);
+  toast(r.changed === "up" ? `Metrónomo inteligente: subió a ♩ ${r.bpm} (3 vueltas limpias seguidas).` : `Metrónomo inteligente: bajó a ♩ ${r.bpm}.`, 3200);
+}
 let agg = { clean: 0, dirty: 0, wrong: 0 };   // acumulado de las vueltas completas
 let trace = { clean: [], dirty: [], errors: [] };   // por paso, acumulado de las vueltas completas
 let handMiss = { rh: 0, lh: 0 };
@@ -2352,7 +2363,7 @@ function resetSession() {
   lastNoteMeasure = -1; hideMeasureNote(); pulseRun = null; pulse = null; session = null;
   errLog = []; mistakes = []; errDetail = null; clearTimeout(errDetailT);
   resetHolds();
-  laps = []; agg = { clean: 0, dirty: 0, wrong: 0 }; trace = { clean: [], dirty: [], errors: [] }; handMiss = { rh: 0, lh: 0 };
+  laps = []; smartStreak = 0; agg = { clean: 0, dirty: 0, wrong: 0 }; trace = { clean: [], dirty: [], errors: [] }; handMiss = { rh: 0, lh: 0 };
   allSteps = buildSteps(current, hands);
   practiceHandMarks.clear();
   holdAll = holdInfo(current, allSteps);
@@ -2443,6 +2454,7 @@ function syncModeUi() {
     : "Escuchá un compás de clics y empezá en el siguiente tiempo fuerte.";
   $("practice-streak").hidden = p || !stopOnMiss() || isLoop();
   $("stop-miss").checked = stopOnMiss();
+  $("lp-smart").checked = !!settings.smartMetro;
   syncMetroUi();
 }
 function setMode(m) {
@@ -3284,6 +3296,7 @@ function completeLap() {
   const clean = st.dirtySteps === 0 && st.wrongNotes === 0;
   { const trav = st.cleanSteps + st.dirtySteps; takeEnd({ accuracy: trav ? Math.round((st.cleanSteps / trav) * 100) : 0, status: "finished", clean: st.cleanSteps, dirty: st.dirtySteps, wrong: st.wrongNotes }).catch((e) => console.warn("Toma:", e && e.message)); }
   laps.push({ clean, wrong: st.wrongNotes });
+  applySmartMetro(clean);
   agg.clean += st.cleanSteps; agg.dirty += st.dirtySteps; agg.wrong += st.wrongNotes;
   res.forEach((x, k) => { trace.clean[k] = (trace.clean[k] || 0) + (x === "clean" ? 1 : 0); trace.dirty[k] = (trace.dirty[k] || 0) + (x === "dirty" ? 1 : 0); trace.errors[k] = (trace.errors[k] || 0) + err[k]; });
   renderLapLine(); hideStuck();

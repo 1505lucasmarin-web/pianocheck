@@ -4,7 +4,7 @@ import { demoScore } from '../js/demo.js';
 import { buildSteps } from '../js/model.js';
 import {
   windowFor, reachFor, classify, beatMs, measureStarts, buildTimeline, scoreTimeline, summarize, trendText, timingAction, createPulse, normMode, devText,
-  calibrateLatency, MIN_LATENCY_TAPS,
+  calibrateLatency, MIN_LATENCY_TAPS, smartMetroStep, SMART_METRO_CLEAN_STREAK, SMART_METRO_UP, SMART_METRO_DOWN,
 } from '../js/timing.js';
 
 const BPM = 80;
@@ -208,6 +208,27 @@ test('calibrateLatency: descarta un toque suelto, muy lejos de cualquier clic, a
   assert.equal(r.n, 7);
   assert.equal(r.skipped, 1);
   assert.equal(r.ms, 60);
+});
+
+test('smartMetroStep: sube el tempo tras N vueltas limpias seguidas y corta la racha', () => {
+  assert.equal(SMART_METRO_CLEAN_STREAK, 3);
+  let s = { bpm: 80, streak: 0 };
+  let r = smartMetroStep(s, true); assert.deepEqual(r, { bpm: 80, streak: 1, changed: null }); s = r;
+  r = smartMetroStep(s, true); assert.deepEqual(r, { bpm: 80, streak: 2, changed: null }); s = r;
+  r = smartMetroStep(s, true); assert.deepEqual(r, { bpm: 80 + SMART_METRO_UP, streak: 0, changed: 'up' });
+});
+
+test('smartMetroStep: cualquier vuelta con error baja el tempo y corta la racha, aunque venía de limpias', () => {
+  let s = { bpm: 80, streak: 2 };
+  const r = smartMetroStep(s, false);
+  assert.deepEqual(r, { bpm: 80 - SMART_METRO_DOWN, streak: 0, changed: 'down' });
+});
+
+test('smartMetroStep: no pasa de los límites de tempo, y entonces no informa cambio', () => {
+  assert.deepEqual(smartMetroStep({ bpm: 22, streak: 0 }, false), { bpm: 20, streak: 0, changed: 'down' });
+  assert.deepEqual(smartMetroStep({ bpm: 20, streak: 0 }, false), { bpm: 20, streak: 0, changed: null });
+  assert.deepEqual(smartMetroStep({ bpm: 238, streak: 2 }, true), { bpm: 240, streak: 0, changed: 'up' });
+  assert.deepEqual(smartMetroStep({ bpm: 240, streak: 2 }, true), { bpm: 240, streak: 0, changed: null });
 });
 
 test('calibrateLatency: null si faltan toques o quedan menos del mínimo tras descartar atípicos', () => {

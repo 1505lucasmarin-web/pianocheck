@@ -210,6 +210,35 @@ export function calibrateLatency(clickAt, tapAt) {
   return { ms: Math.round(median(valid)), n: valid.length, skipped: deltas.length - valid.length };
 }
 
+/** Vueltas limpias seguidas para que el metrónomo inteligente suba el tempo. */
+export const SMART_METRO_CLEAN_STREAK = 3;
+/** bpm que sube tras esa racha. */
+export const SMART_METRO_UP = 4;
+/** bpm que baja ante cualquier vuelta con error (y corta la racha). */
+export const SMART_METRO_DOWN = 8;
+
+/**
+ * Pura: metrónomo inteligente para práctica en bucle. Tras SMART_METRO_CLEAN_STREAK vueltas limpias seguidas sube
+ * el tempo (y corta la racha); ante cualquier vuelta con error, lo baja (y corta la racha). No hace nada más:
+ * no decide cuándo mostrar un aviso ni toca el bpm elegido por el usuario fuera del bucle.
+ * @param {{bpm:number, streak:number}} state streak = vueltas limpias seguidas hasta ahora (0 al empezar el bucle)
+ * @param {boolean} clean si la vuelta que acaba de terminar salió limpia
+ * @returns {{bpm:number, streak:number, changed:"up"|"down"|null}}
+ */
+export function smartMetroStep(state, clean) {
+  const bpm = Math.round((state && state.bpm) || 80);
+  if (!clean) {
+    const next = Math.max(20, bpm - SMART_METRO_DOWN);
+    return { bpm: next, streak: 0, changed: next !== bpm ? "down" : null };
+  }
+  const streak = ((state && state.streak) || 0) + 1;
+  if (streak >= SMART_METRO_CLEAN_STREAK) {
+    const next = Math.min(240, bpm + SMART_METRO_UP);
+    return { bpm: next, streak: 0, changed: next !== bpm ? "up" : null };
+  }
+  return { bpm, streak, changed: null };
+}
+
 /** "Tendés a adelantarte ~60 ms" / "Tendés a atrasarte ~60 ms" / "Tu pulso es parejo". null si hay pocos datos. */
 export function trendText(sum, { minHits = 3, even = 20 } = {}) {
   if (!sum || sum.hit < minHits || sum.trendMs == null) return null;
