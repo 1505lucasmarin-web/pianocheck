@@ -32,6 +32,7 @@ import { buildSummary } from "./summary.js";
 import { summarizeMistakes, measuresToPractice, groupRanges } from "./mistakes.js";
 import { createTimeTracker, splitByDay, formatDuration, totals as ptTotals, TEORIA_ID, LIBRE_ID, DEFAULT_IDLE_MS, normalizeLog, dayKey } from "./practice-time.js";
 import { dueMeasures } from "./spaced.js";
+import { ladderStep, ladderBpm, LADDER_STAGES } from "./ladder.js";
 import { buildTake, takeMetrics, dynamicsMetrics, MAX_TAKE_MS, MAX_TAKE_EVENTS } from "./takes.js";
 import { createProgressScreen } from "./progress-screen.js";
 import { createSynth } from "./synth.js";
@@ -2339,6 +2340,26 @@ function applySmartMetro(clean) {
   setMetroBpm(r.bpm, true);
   toast(r.changed === "up" ? `Metrónomo inteligente: subió a ♩ ${r.bpm} (3 vueltas limpias seguidas).` : `Metrónomo inteligente: bajó a ♩ ${r.bpm}.`, 3200);
 }
+
+let ladder = null;   // escalera de práctica en curso: { targetBpm, stageIdx, streak } | null
+/** Decide si la escalera cambia de etapa tras una vuelta del bucle. Devuelve { hands, bpm, toast } para aplicar
+ * en el próximo arranque de vuelta, o null si sigue igual (todavía no hay que cambiar nada). */
+function nextLadderStage(clean) {
+  const r = ladderStep(ladder, clean);
+  ladder.stageIdx = r.stageIdx; ladder.streak = r.streak;
+  if (r.done) { toast("¡Completaste la escalera! Seguís al tempo objetivo.", 3600); ladder = null; return null; }
+  if (!r.advanced) return null;
+  const stage = LADDER_STAGES[r.stageIdx], bpm = ladderBpm(ladder.targetBpm, stage);
+  return { hands: stage.hands, bpm, toast: `Escalera: ${stage.label} (♩ ${bpm}).` };
+}
+/** Arranca la escalera de práctica para ese pasaje: el tempo actual queda como tempo objetivo. */
+function startLadder(range) {
+  const stage0 = LADDER_STAGES[0], bpm0 = ladderBpm(metroBpm, stage0);
+  ladder = { targetBpm: metroBpm, stageIdx: 0, streak: 0 };
+  hands = stage0.hands; syncHandsUi(); setMetroBpm(bpm0, true);
+  startLoop(range);
+  toast(`Escalera: ${stage0.label} (♩ ${bpm0}).`, 3600);
+}
 let agg = { clean: 0, dirty: 0, wrong: 0 };   // acumulado de las vueltas completas
 let trace = { clean: [], dirty: [], errors: [] };   // por paso, acumulado de las vueltas completas
 let handMiss = { rh: 0, lh: 0 };
@@ -2356,6 +2377,7 @@ function curMeasure() { const s = curStep(); return s ? s.measure : passage ? pa
 function startPractice(score, o = {}) {
   const r = o.resume || null;
   current = score;
+  ladder = null;
   hands = o.hands || (r && r.hands) || "both";
   const n = (score.measures || []).length;
   passage = null;
@@ -2970,6 +2992,7 @@ let draft = null, listenSlow = false;
 function initLoopSheet() {
   const n = N();
   draft = isLoop() ? { from: passage.from, to: passage.to } : currentPair(curMeasure(), n);
+  $("lp-ladder").checked = false;   // se elige de nuevo cada vez: no es un ajuste que se recuerde solo
   syncLoopSheet();
 }
 function syncLoopSheet() {
@@ -2993,8 +3016,12 @@ $("lp-from-up").addEventListener("click", () => moveDraft("from", 1));
 $("lp-to-dn").addEventListener("click", () => moveDraft("to", -1));
 $("lp-to-up").addEventListener("click", () => moveDraft("to", 1));
 $("lp-pair").addEventListener("click", () => { draft = currentPair(curMeasure(), N()); if (listening) stopListening(); syncLoopSheet(); });
-$("lp-off").addEventListener("click", () => { closePSheet(true); stopListening(true); passage = null; resetSession(); rememberPractice(); });
-$("lp-apply").addEventListener("click", () => { const d = { ...draft }; closePSheet(true); startLoop(d); });
+$("lp-off").addEventListener("click", () => { closePSheet(true); stopListening(true); passage = null; ladder = null; resetSession(); rememberPractice(); });
+$("lp-apply").addEventListener("click", () => {
+  const d = { ...draft }, useLadder = $("lp-ladder").checked;
+  closePSheet(true);
+  if (useLadder) startLadder(d); else startLoop(d);
+});
 $("lp-slow").addEventListener("click", () => { listenSlow = !listenSlow; if (listening) stopListening(); syncLoopSheet(); });
 document.querySelectorAll("#lp-hands button").forEach((b) => b.addEventListener("click", () => { setHands(b.dataset.hands); syncLoopSheet(); }));
 $("lp-listen").addEventListener("click", () => { if (listening) stopListening(); else { startListening({ range: draft, hands, slow: listenSlow }); syncLoopSheet(); } });
@@ -3326,14 +3353,20 @@ function completeLap() {
   const clean = st.dirtySteps === 0 && st.wrongNotes === 0;
   { const trav = st.cleanSteps + st.dirtySteps; takeEnd({ accuracy: trav ? Math.round((st.cleanSteps / trav) * 100) : 0, status: "finished", clean: st.cleanSteps, dirty: st.dirtySteps, wrong: st.wrongNotes }).catch((e) => console.warn("Toma:", e && e.message)); }
   laps.push({ clean, wrong: st.wrongNotes });
-  applySmartMetro(clean);
+  const ladderChange = ladder ? nextLadderStage(clean) : null;
+  if (!ladder) applySmartMetro(clean);
   agg.clean += st.cleanSteps; agg.dirty += st.dirtySteps; agg.wrong += st.wrongNotes;
   res.forEach((x, k) => { trace.clean[k] = (trace.clean[k] || 0) + (x === "clean" ? 1 : 0); trace.dirty[k] = (trace.dirty[k] || 0) + (x === "dirty" ? 1 : 0); trace.errors[k] = (trace.errors[k] || 0) + err[k]; });
   renderLapLine(); hideStuck();
   nextOverride = { label: `Vuelta ${laps.length}`, name: clean ? "Salió limpia" : "Con errores", sub: "Seguimos con la vuelta " + (laps.length + 1), cls: clean ? "" : "bad" };
   refreshNext(); updatePracticeUi(); rememberPractice();
   clearTimeout(lapTimer);
-  lapTimer = setTimeout(() => { nextOverride = null; if (screen === "practice" && isLoop()) { newSession(false); beginCountIn(); } }, 900);
+  lapTimer = setTimeout(() => {
+    nextOverride = null;
+    if (screen !== "practice" || !isLoop()) return;
+    if (ladderChange) { hands = ladderChange.hands; syncHandsUi(); setMetroBpm(ladderChange.bpm, true); toast(ladderChange.toast, 3600); resetSession(); }
+    else { newSession(false); beginCountIn(); }
+  }, 900);
 }
 
 /* ---------- resultado ---------- */
