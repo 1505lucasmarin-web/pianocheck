@@ -4,6 +4,7 @@ import { demoScore } from '../js/demo.js';
 import { buildSteps } from '../js/model.js';
 import {
   windowFor, reachFor, classify, beatMs, measureStarts, buildTimeline, scoreTimeline, summarize, trendText, timingAction, createPulse, normMode, devText,
+  calibrateLatency, MIN_LATENCY_TAPS,
 } from '../js/timing.js';
 
 const BPM = 80;
@@ -188,4 +189,32 @@ test('measureStates y lapResult', async () => {
   const lr = p.lapResult(0);
   assert.equal(lr.summary.pctCorrect, 100); assert.equal(lr.summary.pctOnTime, 100);
   assert.equal(p.lapResult(1).summary.pctCorrect, 0);
+});
+
+test('calibrateLatency: mediana del desfase toque − clic, un toque por clic', () => {
+  const clicks = [0, 1000, 2000, 3000, 4000];
+  const taps = [60, 1065, 1990, 3070, 4055];   // desfases: 60, 65, -10, 70, 55
+  const r = calibrateLatency(clicks, taps);
+  assert.equal(r.n, 5);
+  assert.equal(r.skipped, 0);
+  assert.equal(r.ms, 60);   // mediana de [60,65,-10,70,55]
+});
+
+test('calibrateLatency: descarta un toque suelto, muy lejos de cualquier clic, antes de la mediana', () => {
+  const clicks = [0, 1000, 2000, 3000, 4000, 5000, 6000, 7000];
+  const taps = [60, 1060, 2060, 3060, 4060, 5060, 6060, 9999];   // el último toque quedó muy lejos: no hubo clic cerca
+  const r = calibrateLatency(clicks, taps);
+  assert.ok(MIN_LATENCY_TAPS <= 7);
+  assert.equal(r.n, 7);
+  assert.equal(r.skipped, 1);
+  assert.equal(r.ms, 60);
+});
+
+test('calibrateLatency: null si faltan toques o quedan menos del mínimo tras descartar atípicos', () => {
+  assert.equal(calibrateLatency([], []), null);
+  assert.equal(calibrateLatency([0, 1000, 2000], []), null);
+  assert.equal(calibrateLatency(null, undefined), null);
+  const manyClicks = Array.from({ length: 6 }, (_, i) => i * 1000);
+  const wildTaps = manyClicks.map((c, i) => c + (i < 2 ? 60 : 900));   // sólo 2 toques razonables: menos que MIN_LATENCY_TAPS
+  assert.equal(calibrateLatency(manyClicks, wildTaps), null);
 });

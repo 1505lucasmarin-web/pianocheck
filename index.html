@@ -835,6 +835,12 @@
           <button data-win="80">Justo ±80 ms</button><button data-win="120">Normal ±120 ms</button><button data-win="180">Amplio ±180 ms</button>
         </div>
         <p class="hint">En tempos lentos el margen crece solo. Se usa en «A pulso» (Tempo → Cómo practicás).</p>
+        <span class="field-t" id="lbl-latency">Calibración del toque</span>
+        <p class="hint" id="latency-status">Todavía no calibraste el desfase de audio de este dispositivo.</p>
+        <div class="row wrap">
+          <button class="btn" id="latency-open" type="button">Calibrar tocando al clic</button>
+          <button class="btn" id="latency-clear" type="button" hidden>Borrar calibración</button>
+        </div>
       </section>
       <section class="group-card" id="lib-card">
         <h2>Mi biblioteca</h2>
@@ -1120,6 +1126,16 @@
       <div class="row center">
         <button class="btn" id="confirm-no">Cancelar</button>
         <button class="btn danger solid" id="confirm-yes">Eliminar</button>
+      </div>
+    </div>
+  </div>
+  <div id="latency-cal" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="latency-cal-title" aria-describedby="latency-cal-text">
+    <div class="dialog">
+      <h3 id="latency-cal-title">Calibrá el toque</h3>
+      <p id="latency-cal-text">Vas a escuchar unos clics de metrónomo. Esperá el primero y después tocá cualquier nota justo cuando escuches cada uno.</p>
+      <div class="row center">
+        <button class="btn" id="latency-cal-cancel" type="button">Cancelar</button>
+        <button class="btn primary" id="latency-cal-start" type="button">Empezar</button>
       </div>
     </div>
   </div>

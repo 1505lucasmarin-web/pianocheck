@@ -22,7 +22,7 @@ import { parseMusicLink, resolveSong } from "./links.js";
 import { searchSong, fetchEditionFile, classifyFailure, buildSearchLinks } from "./catalog.js";
 import { PIECES, getPieceScore } from "./pieces.js";
 import { analyzeScore, melodyOnly, addAccompaniment } from "./arrange.js";
-import { windowFor, DEFAULT_WINDOW, measureStarts, measureStates, createPulse, beatMs, normMode, TIMING_ES, devText, trendText, timingAction, MODE_NAMES } from "./timing.js";
+import { windowFor, DEFAULT_WINDOW, measureStarts, measureStates, createPulse, beatMs, normMode, TIMING_ES, devText, trendText, timingAction, MODE_NAMES, calibrateLatency } from "./timing.js";
 import { setDuration, toggleTie, suggestTies, applySuggestedTies, diffAgainst, repairFromReference, moveHand, setFinger, shiftPitch, deleteNote, insertEvent, setComment, setReviewed, createHistory } from "./review.js";
 import { detectIssues, needsImportCheck } from "./issues.js";
 import { buildTaskFile, serializeTask, parseTaskFile, taskFileName, describeTask, MAX_TASK_BYTES, MAX_TASK_TEXT } from "./task.js";
@@ -63,7 +63,7 @@ const store = {
   saveTheory: async (...a) => (await lazy("store")).saveTheoryResult(...a),
 };
 
-const DEFAULT_SETTINGS = { provider: "anthropic", apiKey: "", model: "", onscreenKeyboard: false, micSensitivity: 0.5, seenConnectHint: false, guide: true, showPhrases: true, scoreView: "continua", scoreTheme: "hoja", scoreSize: "mediano", countIn: false, lastPractice: {}, pulseWindow: 120, tasks: {}, hideMarks: false, lastSearch: null, timbre: "piano", listenSpeed: 1, listenRepeat: false, listenHands: "both", listenMetro: false, listenCountIn: false, listenMuteMine: false, listenAlong: false, listenVolume: 0.8, holdMode: "mostrar", showPaid: false, saveTakes: true, stopOnMiss: false, lastBpm: 0, annoScale: 1, proMode: false };
+const DEFAULT_SETTINGS = { provider: "anthropic", apiKey: "", model: "", onscreenKeyboard: false, micSensitivity: 0.5, seenConnectHint: false, guide: true, showPhrases: true, scoreView: "continua", scoreTheme: "hoja", scoreSize: "mediano", countIn: false, lastPractice: {}, pulseWindow: 120, tasks: {}, hideMarks: false, lastSearch: null, timbre: "piano", listenSpeed: 1, listenRepeat: false, listenHands: "both", listenMetro: false, listenCountIn: false, listenMuteMine: false, listenAlong: false, listenVolume: 0.8, holdMode: "mostrar", showPaid: false, saveTakes: true, stopOnMiss: false, lastBpm: 0, annoScale: 1, proMode: false, latencyMs: null };
 let settings = { ...DEFAULT_SETTINGS };
 let current = null;      // partitura en práctica / revisión
 let hands = "both";
@@ -212,6 +212,64 @@ const LOOK_OPTS = { scoreView: ["continua", "pagina"], scoreTheme: ["hoja", "sep
 function normalizeLook() { for (const k in LOOK_OPTS) if (!LOOK_OPTS[k].includes(settings[k])) settings[k] = DEFAULT_SETTINGS[k]; }
 function syncWinUi() { document.querySelectorAll("#set-win button").forEach((b) => { const on = +b.dataset.win === (settings.pulseWindow || DEFAULT_WINDOW); b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }); }
 $("set-win").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; settings.pulseWindow = +b.dataset.win; store.saveSettings({ pulseWindow: settings.pulseWindow }).catch(() => {}); syncWinUi(); });
+
+/* ----- calibración del desfase de audio ("tocá al clic"): se aplica en latencyMs() / A pulso ----- */
+const CAL_CLICKS = 8, CAL_SKIP = 2;   // los primeros clics son de acomodo: no entran en la medición
+let calibrating = null;   // { clicks: [], taps: [] } mientras está abierto el diálogo; null si no se está calibrando
+let calOff = null;
+function syncLatencyUi() {
+  const has = Number.isFinite(settings.latencyMs);
+  $("latency-status").textContent = has ? `Desfase calibrado: ${settings.latencyMs} ms. Se descuenta en «A pulso».` : "Todavía no calibraste el desfase de audio de este dispositivo.";
+  $("latency-clear").hidden = !has;
+}
+$("latency-clear").addEventListener("click", () => { settings.latencyMs = null; store.saveSettings({ latencyMs: null }).catch(() => {}); syncLatencyUi(); toast("Calibración borrada.", 2200); });
+function openLatencyCal() {
+  calibrating = null;
+  $("latency-cal-text").textContent = "Vas a escuchar unos clics de metrónomo. Esperá el primero y después tocá cualquier nota justo cuando escuches cada uno.";
+  $("latency-cal-start").hidden = false; $("latency-cal-start").textContent = "Empezar";
+  $("latency-cal-cancel").textContent = "Cancelar";
+  $("latency-cal").hidden = false;
+}
+function closeLatencyCal() {
+  $("latency-cal").hidden = true;
+  if (calOff) { calOff(); calOff = null; }
+  metro.stop();
+  calibrating = null;
+}
+function runLatencyCal() {
+  calibrating = { clicks: [], taps: [] };
+  $("latency-cal-text").textContent = "Escuchá el metrónomo y tocá cualquier nota con cada clic…";
+  $("latency-cal-start").hidden = true;
+  metro.setBeats(1); metro.setBpm(72);
+  metro.start();
+  if (!metro.isRunning) { $("latency-cal-text").textContent = "Este navegador no puede reproducir el metrónomo."; $("latency-cal-start").hidden = false; calibrating = null; return; }
+  calOff = metro.onBeat((i, info) => {
+    if (!calibrating) return;
+    calibrating.clicks.push(info.perf);
+    if (calibrating.clicks.length >= CAL_CLICKS) finishLatencyCal();
+  });
+}
+function finishLatencyCal() {
+  if (calOff) { calOff(); calOff = null; }
+  metro.stop();
+  const data = calibrating; calibrating = null;
+  const clicks = data.clicks.slice(CAL_SKIP);
+  const taps = data.taps.filter((t) => t >= clicks[0] - 300);   // descarta los toques de los clics de acomodo
+  const r = calibrateLatency(clicks, taps);
+  if (!r) {
+    $("latency-cal-text").textContent = "No se pudo medir: tocá justo cuando escuchás cada clic, sin adelantarte. Probá de nuevo.";
+  } else {
+    settings.latencyMs = r.ms;
+    store.saveSettings({ latencyMs: r.ms }).catch(() => {});
+    syncLatencyUi();
+    $("latency-cal-text").textContent = `Desfase medido: ${r.ms} ms (con ${r.n} de ${clicks.length} toques). Se va a descontar en «A pulso». Podés repetirlo cuando quieras.`;
+  }
+  $("latency-cal-start").hidden = false; $("latency-cal-start").textContent = "Repetir";
+  $("latency-cal-cancel").textContent = "Cerrar";
+}
+$("latency-open").addEventListener("click", openLatencyCal);
+$("latency-cal-start").addEventListener("click", runLatencyCal);
+$("latency-cal-cancel").addEventListener("click", closeLatencyCal);
 function syncLookUi() {
   const mark = (id, attr, val) => document.querySelectorAll(`#${id} button`).forEach((b) => { const on = b.dataset[attr] === val; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
   mark("look-theme", "theme", settings.scoreTheme); mark("set-theme", "theme", settings.scoreTheme);
@@ -222,7 +280,7 @@ function applyLook() {
   normalizeLook();
   practiceR.setLook({ view: settings.scoreView === "pagina" ? "page" : "cont", theme: settings.scoreTheme, size: settings.scoreSize });
   reviewR.setLook({ theme: settings.scoreTheme, size: settings.scoreSize });
-  syncLookUi(); syncWinUi();
+  syncLookUi(); syncWinUi(); syncLatencyUi();
 }
 function setLookPref(patch) {
   settings = { ...settings, ...patch };
@@ -2349,6 +2407,9 @@ let practiceMode = "espera";           // "espera" (Te espero) | "pulso" (A puls
 let pulse = null, pulseRun = null, pulseTimer = 0, pulseRestartT = 0, pulseInfo = null, markedLap = -1;
 let pulsePausedAt = null;
 const pulseWin = () => windowFor(metroBpm, settings.pulseWindow || DEFAULT_WINDOW);
+/** Desfase de audio calibrado ("tocá al clic"): se descuenta del tiempo de cada toque en «A pulso», porque el clic
+ * se programa pero se oye más tarde (la Web Audio API no siempre informa bien cuánto en Android). 0 si no se calibró. */
+const latencyMs = () => Number.isFinite(settings.latencyMs) ? settings.latencyMs : 0;
 const isPulso = () => practiceMode === "pulso";
 /** «Práctica pro»: A pulso sin ver aciertos ni errores; el resultado aparece recién al final. */
 const isPro = () => practiceMode === "pulso" && settings.proMode === true;
@@ -2427,7 +2488,7 @@ function markPulse(entry, kind) {   // la partitura muestra la vuelta en curso: 
 }
 function pulseTick() {
   if (!pulse || !pulseRun || screen !== "practice" || paused || listening || pulseRun.take0 == null) return;
-  const now = performance.now() - pulseRun.take0;
+  const now = performance.now() - pulseRun.take0 - latencyMs();
   if (now < 0) return;
   if (pulseRun.phase !== "play") { pulseRun.phase = "play"; refreshNext(); }
   const lap = isLoop() ? Math.floor(now / pulse.lapMs) : 0;
@@ -2497,7 +2558,7 @@ function pulseNote(m, ts, src) {
     resumePulseClock(ts);
   }
   if (pulseRun.take0 == null) return;
-  const r = pulse.noteOn(m, ts - pulseRun.take0);
+  const r = pulse.noteOn(m, ts - pulseRun.take0 - latencyMs());
   if (r.kind === "ignored") return;
   practiceR.follow();
   if (r.kind === "hit") {
@@ -3129,7 +3190,7 @@ const doStop = () => {
   clearTimeout(finishTimer); closePSheet(true); stopListening(true);
   if (isPulso()) {
     stopPulse(); metro.stop(); syncMetroUi();
-    if (pulse && pulseRun && pulseRun.take0 != null) pulse.tick(performance.now() - pulseRun.take0);
+    if (pulse && pulseRun && pulseRun.take0 != null) pulse.tick(performance.now() - pulseRun.take0 - latencyMs());
     if (!pulse || (!pulse.events.length && !pulse.closed)) { goLibrary(); return; }
     showResult(); return;
   }
@@ -3145,6 +3206,7 @@ $("practice-back").addEventListener("click", () => goLibrary());
 
 /* ----- entrada de notas ----- */
 function handleNoteOn(m, ts, src) {
+  if (calibrating) { calibrating.taps.push(Number.isFinite(ts) ? ts : performance.now()); return; }   // «Calibrá el toque»: no es práctica
   ptTracker.activity();   // tocar cuenta siempre: práctica, pausa, escucha, teoría o piano libre
   if (screen === "theory") { theory.noteOn(m); ptTracker.activity(); return; }
   if (screen === "practice" && annoP.isActive()) return;   // anotando: la evaluación está en pausa
@@ -3374,7 +3436,7 @@ const animBar = (id, v) => { const e = $(id); e.style.transition = "none"; e.sty
 async function showPulseResult() {
   if (!pulse || screen !== "practice") return;
   stopPulse(); metro.stop(); syncMetroUi();
-  if (pulseRun && pulseRun.take0 != null) pulse.tick(performance.now() - pulseRun.take0);
+  if (pulseRun && pulseRun.take0 != null) pulse.tick(performance.now() - pulseRun.take0 - latencyMs());
   const res = pulse.result(), sum = res.summary, n = N(), loop = isLoop();
   const fin = loop ? res.laps > 0 : sum.total >= steps.length && steps.length > 0;
   const range = passage && !isWholeRange(passage, n) ? { from: passage.from, to: passage.to } : null;

@@ -179,6 +179,37 @@ export function summarize(scored, { win }) {
   };
 }
 
+/** Mínimo de toques válidos (tras descartar atípicos) para confiar en una calibración. */
+export const MIN_LATENCY_TAPS = 5;
+/** Un desfase más grande que esto (medio tiempo a 60 bpm) se descarta: es un clic salteado, no desfase de audio. */
+export const MAX_LATENCY_MS = 400;
+
+/**
+ * Pura: calibra el desfase de audio a partir de "tocá al clic": para cada clic de metrónomo oído en `clickAt[i]`
+ * (ms, escala de performance.now(), ya la da metronome.js con outputLatency incluido) y el toque más próximo en
+ * `tapAt[]` (misma escala), la mediana de (toque − clic) es el desfase que queda por descontar: lo que ese
+ * dispositivo encima del valor que ya informa la Web Audio API. Un toque por clic; se buscan los más cercanos
+ * sin reusar ninguno. Devuelve null si faltan toques o si quedan menos de MIN_LATENCY_TAPS tras descartar los
+ * desfases enormes (clics salteados, no latencia).
+ * @returns {{ms:number, n:number, skipped:number}|null}
+ */
+export function calibrateLatency(clickAt, tapAt) {
+  const clicks = (clickAt || []).filter(Number.isFinite), taps = (tapAt || []).filter(Number.isFinite);
+  if (!clicks.length || !taps.length) return null;
+  const usedTap = new Set();
+  const deltas = [];
+  for (const c of clicks) {
+    let best = -1, bd = Infinity;
+    taps.forEach((t, i) => { if (usedTap.has(i)) return; const d = Math.abs(t - c); if (d < bd) { bd = d; best = i; } });
+    if (best < 0) continue;
+    usedTap.add(best);
+    deltas.push(taps[best] - c);
+  }
+  const valid = deltas.filter((d) => Math.abs(d) <= MAX_LATENCY_MS);
+  if (valid.length < MIN_LATENCY_TAPS) return null;
+  return { ms: Math.round(median(valid)), n: valid.length, skipped: deltas.length - valid.length };
+}
+
 /** "Tendés a adelantarte ~60 ms" / "Tendés a atrasarte ~60 ms" / "Tu pulso es parejo". null si hay pocos datos. */
 export function trendText(sum, { minHits = 3, even = 20 } = {}) {
   if (!sum || sum.hit < minHits || sum.trendMs == null) return null;
