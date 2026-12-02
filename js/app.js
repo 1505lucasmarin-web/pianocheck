@@ -6,6 +6,7 @@ import { createMidiChord } from "./midi-chord.js";
 import { suggestFingering, fingeringMatters } from "./fingering.js";
 import { errorHand, handMarks } from "./step-feedback.js";
 import { createMetronome } from "./metronome.js";
+import { msUntil, secUntil, ctxTimeOf, sanitizeTs, pulseElapsed } from "./clock.js";
 import { createRenderer } from "./render.js";
 import { demoScore } from "./demo.js";
 import { createKeyboard, describeMove, nearestMissing, computeRange } from "./keyboard.js";
@@ -2049,7 +2050,7 @@ metro.onBeat((i, info) => {
     countBeats = info.n - countStart + 1;
     if (countBeats > entryBeats()) {
       clearTimeout(countTimer);
-      countTimer = setTimeout(endCountIn, Math.max(0, info.perf - performance.now()));
+      countTimer = setTimeout(endCountIn, msUntil(info.perf));
     } else refreshNext();
   }
 });
@@ -2488,7 +2489,7 @@ function markPulse(entry, kind) {   // la partitura muestra la vuelta en curso: 
 }
 function pulseTick() {
   if (!pulse || !pulseRun || screen !== "practice" || paused || listening || pulseRun.take0 == null) return;
-  const now = performance.now() - pulseRun.take0 - latencyMs();
+  const now = pulseElapsed(performance.now(), pulseRun.take0, latencyMs());
   if (now < 0) return;
   if (pulseRun.phase !== "play") { pulseRun.phase = "play"; refreshNext(); }
   const lap = isLoop() ? Math.floor(now / pulse.lapMs) : 0;
@@ -2558,7 +2559,7 @@ function pulseNote(m, ts, src) {
     resumePulseClock(ts);
   }
   if (pulseRun.take0 == null) return;
-  const r = pulse.noteOn(m, ts - pulseRun.take0 - latencyMs());
+  const r = pulse.noteOn(m, pulseElapsed(ts, pulseRun.take0, latencyMs()));
   if (r.kind === "ignored") return;
   practiceR.follow();
   if (r.kind === "hit") {
@@ -2624,7 +2625,7 @@ let holdSrc = "practice", holdRaf = 0, holdWait = null, durSteps = new Set();
 let listenSnap = null, listenSig = "";
 const endRefCache = new Map();
 const say = (t) => { if (isPro()) return; const el = $("hold-live"); el.textContent = ""; requestAnimationFrame(() => { el.textContent = t; }); };
-const timeNow = (ts) => { const n = performance.now(); return Number.isFinite(ts) && Math.abs(ts - n) < 2000 ? ts : n; };
+const timeNow = (ts) => sanitizeTs(ts, performance.now());
 function resetHolds() {
   holds.reset(); holdMeta.clear(); durSteps = new Set(); holdWait = null;
   kb.setHolds([]); kb.setHoldMsg(""); practiceR.setHolds([]); practiceR.setCursorWait(false);
@@ -2867,7 +2868,7 @@ function resumePulseClock(now) {
   const origin = pulseRun.take0;
   const unitMs = entryUnit() * beatMs(metroBpm);
   const beat = Math.max(1, Math.floor((now - origin) / unitMs) + 1);
-  metro.start({ delay: Math.max(0.05, (origin + beat * unitMs - performance.now()) / 1000), beat });
+  metro.start({ delay: secUntil(origin + beat * unitMs, performance.now(), 0.05), beat });
   syncMetroUi();
 }
 let countWasPaused = false;
@@ -3190,7 +3191,7 @@ const doStop = () => {
   clearTimeout(finishTimer); closePSheet(true); stopListening(true);
   if (isPulso()) {
     stopPulse(); metro.stop(); syncMetroUi();
-    if (pulse && pulseRun && pulseRun.take0 != null) pulse.tick(performance.now() - pulseRun.take0 - latencyMs());
+    if (pulse && pulseRun && pulseRun.take0 != null) pulse.tick(pulseElapsed(performance.now(), pulseRun.take0, latencyMs()));
     if (!pulse || (!pulse.events.length && !pulse.closed)) { goLibrary(); return; }
     showResult(); return;
   }
@@ -3212,7 +3213,7 @@ function handleNoteOn(m, ts, src) {
   if (screen === "practice" && annoP.isActive()) return;   // anotando: la evaluación está en pausa
   if (screen === "practice" && listening) { if (lcP.along && lcP.isOpen) { kb.flash(m, "ok"); ptTracker.activity(); } return; }   // escuchando: no se evalúa; con «Tocar encima» se ve en el piano guía
   if (screen === "practice") ptTracker.activity();
-  if (screen === "practice" && isPulso()) { const now = performance.now(); pulseNote(m, Number.isFinite(ts) && Math.abs(ts - now) < 2000 ? ts : now, src); return; }
+  if (screen === "practice" && isPulso()) { pulseNote(m, timeNow(ts), src); return; }
   if (screen !== "practice" || !session || paused || listening || countingIn) return;
   takeNote(m, ts, src);
   const ev = session.noteOn(m);
@@ -3436,7 +3437,7 @@ const animBar = (id, v) => { const e = $(id); e.style.transition = "none"; e.sty
 async function showPulseResult() {
   if (!pulse || screen !== "practice") return;
   stopPulse(); metro.stop(); syncMetroUi();
-  if (pulseRun && pulseRun.take0 != null) pulse.tick(performance.now() - pulseRun.take0 - latencyMs());
+  if (pulseRun && pulseRun.take0 != null) pulse.tick(pulseElapsed(performance.now(), pulseRun.take0, latencyMs()));
   const res = pulse.result(), sum = res.summary, n = N(), loop = isLoop();
   const fin = loop ? res.laps > 0 : sum.total >= steps.length && steps.length > 0;
   const range = passage && !isWholeRange(passage, n) ? { from: passage.from, to: passage.to } : null;
@@ -3956,7 +3957,7 @@ async function playTake(take, { onEnd = null, tailMs = 1500 } = {}) {
   try { await ctx.resume(); } catch (e) { /* sin gesto: igual intenta */ }
   const synth = createSynth(ctx, { timbre: settings.timbre || "piano", volume: 0.8 });
   const t0 = ctx.currentTime + 0.25;
-  lastPlayPlan = take.events.map(([t, midi, vel, dur]) => ({ at: +(t0 + t / 1000).toFixed(3), midi, vel, dur: dur == null ? 250 : dur }));
+  lastPlayPlan = take.events.map(([t, midi, vel, dur]) => ({ at: +ctxTimeOf(t, t0).toFixed(3), midi, vel, dur: dur == null ? 250 : dur }));
   for (const p of lastPlayPlan) synth.note({ midi: p.midi, vel: clampN(p.vel / 90, 0.2, 1.4) }, p.at, Math.max(0.12, p.dur / 1000));
   const endS = take.events.reduce((x, [t, , , d]) => Math.max(x, t + (d == null ? 250 : d)), 0) / 1000;
   const timer = setTimeout(() => { stopTakePlay(); if (onEnd) onEnd(); }, (endS + tailMs / 1000) * 1000);
