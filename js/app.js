@@ -1659,11 +1659,11 @@ window.addEventListener("hashchange", handleIncomingHash);
 
 /** Entrada de notas (MIDI, teclado de pantalla o micrófono): despacha a Teoría o calibración antes que a Práctica
  * (practice-screen.js), porque esas dos no dependen de la sesión de práctica. */
-function handleNoteOn(m, ts, src) {
+function handleNoteOn(m, ts, src, velocity) {
   if (calibrating) { calibrating.taps.push(Number.isFinite(ts) ? ts : performance.now()); return; }
   ptTracker.activity();
   if (screen === "theory") { theory.noteOn(m); ptTracker.activity(); return; }
-  practiceScreen.handleNoteOn(m, ts, src);
+  practiceScreen.handleNoteOn(m, ts, src, velocity);
 }
 
 /* ---------- piano guía (teclado fijo en Práctica) ---------- */
@@ -1860,8 +1860,7 @@ function handleMidiCommand(m) {
 }
 function onMidiNoteOn(m, vel, ts) {
   if (tx.midiNoteOn(m, vel, ts) || handleMidiCommand(m)) return;
-  lastMidiVel = vel;
-  handleNoteOn(m, ts, "midi");
+  handleNoteOn(m, ts, "midi", vel);
 }
 function onMidiNoteOff(m, ts) {
   midiChord.up(m);
@@ -2033,7 +2032,7 @@ $("lib-file").addEventListener("change", async (e) => {
 
 $("set-takes-clear").addEventListener("click", async () => {
   if (!(await confirmDialog({ title: "¿Borrar todas las tomas?", text: "Se borran todas las tomas guardadas y sus audios. El tiempo de práctica no se toca.", yes: "Borrar todas" }))) return;
-  try { await (await lazy("store")).deleteAllTakes(); lastTakeInfo = null; toast("Tomas borradas.", 2800); } catch (e) { toast("No se pudieron borrar: " + e.message, 4200); }
+  try { await (await lazy("store")).deleteAllTakes(); practiceScreen.clearLastTake(); toast("Tomas borradas.", 2800); } catch (e) { toast("No se pudieron borrar: " + e.message, 4200); }
 });
 
 /* ---------- tiempo de práctica (contador) y tomas (cada intento como ejecución) ---------- */

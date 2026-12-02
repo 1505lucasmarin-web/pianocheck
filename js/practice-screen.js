@@ -99,7 +99,6 @@ export function createPracticeScreen(deps) {
     if (!silent) refreshNext(); else $("practice-pause").disabled = false;
   }
   let takeRec = null;
-  let lastMidiVel = 80;
   let lastTakeInfo = null;
   let pRec = null, pAudioReady = null;
   let recorder = null, takeBlob = null, takeUrl = "";
@@ -645,9 +644,9 @@ export function createPracticeScreen(deps) {
     clearTimeout(finishTimer); finishTimer = setTimeout(showResult, 500);
   }
   const FB_CLS = { ontime: "ontime", early: "early", late: "late" };
-  function pulseNote(m, ts, src) {
+  function pulseNote(m, ts, src, velocity) {
     if (!pulse || !pulseRun || paused || listening) return;
-    takeNote(m, ts, src);
+    takeNote(m, ts, src, velocity);
     if (pulseRun.phase === "armed") {
       if (!steps[0].midi.includes(m)) return;
       const firstAt = pulse.idealAt(0, 0);
@@ -1216,13 +1215,13 @@ export function createPracticeScreen(deps) {
   $("practice-back").addEventListener("click", () => goLibrary());
 
   /* ----- entrada de notas (cuerpo de práctica; el despacho de teoría/calibración vive en app.js) ----- */
-  function handleNoteOn(m, ts, src) {
+  function handleNoteOn(m, ts, src, velocity) {
     if (screen === "practice") ptTracker.activity();
     if (screen === "practice" && annoP.isActive()) return;
     if (screen === "practice" && listening) { if (lcP.along && lcP.isOpen) { kb.flash(m, "ok"); ptTracker.activity(); } return; }
-    if (screen === "practice" && isPulso()) { pulseNote(m, timeNow(ts), src); return; }
+    if (screen === "practice" && isPulso()) { pulseNote(m, timeNow(ts), src, velocity); return; }
     if (screen !== "practice" || !session || paused || listening || countingIn) return;
-    takeNote(m, ts, src);
+    takeNote(m, ts, src, velocity);
     const ev = session.noteOn(m);
     if (ev.type === "ignored") return;
     if (ev.type === "partial" || ev.type === "step" || ev.type === "finished") startHold(m, steps[ev.step].i, src, ts);
@@ -1577,11 +1576,11 @@ export function createPracticeScreen(deps) {
     $("practice-rec").hidden = !(recorderSupported() && (getSettings().saveTakes !== false));
   }
   const takeT = (ts) => timeNow(ts) - takeRec.t0;
-  function takeNote(m, ts, src) {
+  function takeNote(m, ts, src, velocity = 80) {
     if (!takeRec) return;
     const t = takeT(ts);
     if (t < 0 || t > MAX_TAKE_MS || takeRec.events.length >= MAX_TAKE_EVENTS) { takeRec.full = true; return; }
-    const e = [Math.round(t), m, src === "midi" ? lastMidiVel : 80, null];
+    const e = [Math.round(t), m, velocity, null];
     takeRec.events.push(e); takeRec.open.set(m, e); takeRec.src.add(src || "teclado");
   }
   function takeOff(m, ts) {
@@ -1692,6 +1691,7 @@ export function createPracticeScreen(deps) {
     listenEnter, listenLeave, listenFrame, listenSound, listenPlaying,
     startPractice, leavePractice, applyPhrases, makeStructure, refreshSightCard,
     handleNoteOff, holdPedal, onHoldResult, updateMicNote, syncKeyboard, resetHolds, discardTake,
+    clearLastTake() { lastTakeInfo = null; },
     applyFingeringSuggestion(score) { current = score; onScoreChange(score); practiceR.setFingerScore(score); syncKeyboard(false); },
     handleNoteOn,
     initLoopSheet, syncModeUi, syncHandsUi, syncListenSheet,
