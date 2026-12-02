@@ -35,7 +35,8 @@ export const rangeKey = (t) => (t && t.range ? `${t.range.from}-${t.range.to}` :
  *   range ({from,to} base 0 | null), loop (bool), bpm, durationSec, source ("midi"|"mic"|"teclado"), hasAudio (bool),
  *   events: [[tMs desde el inicio, midi, velocity 0-127, durMs | null]] ordenados por tiempo,
  *   steps: [{ i (índice en buildSteps), measure (base 0), tOn (ms desde el inicio en que se completó), clean (bool), wrong (nº de notas erradas antes de ese paso) }],
- *   summary: { accuracy, status, clean, dirty, wrong }, keep (bool: favorita, no se borra con la retención) }
+ *   summary: { accuracy, status, clean, dirty, wrong }, keep (bool: favorita, no se borra con la retención),
+ *   fingeringUsed (true|false|null: lo declaró el usuario después de tocar; no se verifica por MIDI) }
  * @param {object} raw
  * @returns {object|null}
  */
@@ -89,6 +90,7 @@ export function buildTake(raw) {
     source: ["midi", "mic", "teclado"].includes(raw.source) ? raw.source : "teclado",
     hasAudio: raw.hasAudio === true,
     keep: raw.keep === true,
+    fingeringUsed: raw.fingeringUsed === true ? true : raw.fingeringUsed === false ? false : null,   // declarado por el usuario, no verificado
     events, steps, summary,
   };
 }

@@ -3,7 +3,7 @@ import { validateScore, buildSteps, midiName, midiToKey, keyToMidi, isTied } fro
 import { createSession } from "./engine.js";
 import { createMidiInput } from "./midi.js";
 import { createMidiChord } from "./midi-chord.js";
-import { suggestFingering } from "./fingering.js";
+import { suggestFingering, fingeringMatters } from "./fingering.js";
 import { errorHand, handMarks } from "./step-feedback.js";
 import { createMetronome } from "./metronome.js";
 import { createRenderer } from "./render.js";
@@ -3287,7 +3287,7 @@ async function showResult() {
   $("res-clean").textContent = run.clean; $("res-dirty").textContent = run.dirty; $("res-wrong").textContent = run.wrong;
   $("res-laps").textContent = laps.length;
 
-  renderCompare(rec, prev, fin, acc, range, n); renderHoldLine(rec); renderTakeLine();
+  renderCompare(rec, prev, fin, acc, range, n); renderHoldLine(rec); renderTakeLine(); renderFingeringAsk();
 
   // la UNA acción principal
   const act = nextAction({ stepResults: run.results, steps, stepErrors: run.errors, done: run.done, status: run.status, hands, bpm: metroBpm, measures: n, range, loop: isLoop() });
@@ -3407,7 +3407,7 @@ async function showPulseResult() {
   if (range) sc.textContent = `${loop ? "Bucle" : "Desde el compás " + (range.from + 1)}: compases ${rangeText(range)} de ${n} · ${handsText().toLowerCase()}`;
   $("res-clean").textContent = sum.ontime; $("res-dirty").textContent = sum.early; $("res-wrong").textContent = sum.late; $("res-laps").textContent = sum.missed + sum.wrong;
   $("st-l4").textContent = sum.wrong ? "Omitidos o errados" : "Omitidos";
-  renderCompare(rec, prev, fin, acc, range, n); renderHoldLine(rec); renderTakeLine();
+  renderCompare(rec, prev, fin, acc, range, n); renderHoldLine(rec); renderTakeLine(); renderFingeringAsk();
   const act = timingAction(sum, { bpm: metroBpm, measures: n });
   const box = $("result-action"), btn = $("result-action-btn");
   box.hidden = sum.total === 0;
@@ -3808,6 +3808,24 @@ function renderTakeLine() {
   const extra = [dyn && dyn.velocity ? `velocity ${dyn.velocity.avg} (±${dyn.velocity.spread})` : "", dyn && dyn.legato ? `legato ${dyn.legato.pct} %` : ""].filter(Boolean);
   el.textContent = `Toma guardada · ${dur} · ${tempo} · ${pulse}${extra.length ? " · " + extra.join(" · ") : ""}`;
 }
+/** Pregunta declarativa post-toma («¿usaste esta digitación?»), sólo donde la digitación es parte real del pasaje
+ * (fingeringMatters): no finge verificarla por MIDI, y no se repite si ya se contestó para esta toma. */
+function renderFingeringAsk() {
+  const box = $("fing-ask"), info = lastTakeInfo;
+  box.hidden = !(info && info.saved && current && info.take.scoreId === current.id && info.take.fingeringUsed == null
+    && fingeringMatters(current, info.take.hands, info.take.range));
+}
+async function answerFingeringAsk(used) {
+  const info = lastTakeInfo;
+  if (!info) return;
+  $("fing-ask").hidden = true;
+  const take = { ...info.take, fingeringUsed: used };
+  try { const st = await lazy("store"); await st.saveTake(take); info.take = take; }
+  catch (e) { console.warn("Digitación:", e.message); }
+  toast("Gracias, queda anotado para esta toma.", 2800);
+}
+$("fing-ask-yes").addEventListener("click", () => answerFingeringAsk(true));
+$("fing-ask-no").addEventListener("click", () => answerFingeringAsk(false));
 
 /* ---- grabar audio de la toma en curso (opcional): se adjunta a la toma cuando termina el intento ---- */
 function setPracticeRecUi() {

@@ -53,6 +53,48 @@ function moveCost(before, after, hand, gap) {
   return cost;
 }
 
+/** Mínimo de notas (sin contar ligadas) para que valga la pena preguntar por la digitación de un pasaje. */
+export const FINGERING_MATTERS_MIN_NOTES = 8;
+/** Fracción mínima de esas notas con dedo escrito para que la digitación sea parte real del pasaje. */
+export const FINGERING_MATTERS_MIN_SHARE = 0.5;
+
+/**
+ * Pura: cuenta cuántas notas (sin contar las ligadas, que no se vuelven a tocar) de una mano, en un rango de
+ * compases, tienen dedo escrito (sugerido o manual: event.f no distingue el origen).
+ * @param {object} score
+ * @param {"rh"|"lh"|"both"} hands
+ * @param {{from:number,to:number}|null} range compases base 0, inclusive; null = toda la pieza
+ * @returns {{total:number, marked:number}}
+ */
+export function fingeringCoverage(score, hands, range) {
+  const hs = hands === "both" ? ["rh", "lh"] : [hands];
+  let total = 0, marked = 0;
+  (score?.measures || []).forEach((m, mi) => {
+    if (range && (mi < range.from || mi > range.to)) return;
+    for (const h of hs) {
+      for (const ev of m[h] || []) {
+        if (!ev.k.length) continue;
+        ev.k.forEach((key, i) => {
+          if (isTied(ev, key)) return;
+          total++;
+          if (ev.f && ev.f[i]) marked++;
+        });
+      }
+    }
+  });
+  return { total, marked };
+}
+
+/**
+ * Pura: true si tiene sentido preguntar «¿usaste esta digitación?» después de una toma de ese pasaje. No pretende
+ * verificar nada por MIDI (no se puede): es honesta y declarativa, y sólo aparece donde la digitación es parte
+ * real del pasaje (bastantes notas con dedo escrito), no en cualquier toma.
+ */
+export function fingeringMatters(score, hands, range) {
+  const { total, marked } = fingeringCoverage(score, hands, range);
+  return total >= FINGERING_MATTERS_MIN_NOTES && marked / total >= FINGERING_MATTERS_MIN_SHARE;
+}
+
 /** Sugiere dedos editables para las dos manos, conservando las indicaciones escritas. */
 export function suggestFingering(score) {
   const result = structuredClone(score);

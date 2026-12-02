@@ -36,6 +36,15 @@ test("buildTake descarta tomas con menos de 5 notas y normaliza las válidas", (
   assert.equal(t.day.length, 10);
   assert.equal(t.source, "teclado");
   assert.equal(t.hasAudio, false);
+  assert.equal(t.fingeringUsed, null);
+});
+
+test("buildTake normaliza fingeringUsed: declarado por el usuario, nunca inventado", () => {
+  const ev = [[0, 60, 80, null], [100, 61, 80, null], [200, 62, 80, null], [300, 63, 80, null], [400, 64, 80, null]];
+  assert.equal(buildTake({ scoreId: "p", events: ev, fingeringUsed: true }).fingeringUsed, true);
+  assert.equal(buildTake({ scoreId: "p", events: ev, fingeringUsed: false }).fingeringUsed, false);
+  assert.equal(buildTake({ scoreId: "p", events: ev, fingeringUsed: "sí" }).fingeringUsed, null);   // sólo true/false; cualquier otra cosa es "no declarado"
+  assert.equal(buildTake({ scoreId: "p", events: ev }).fingeringUsed, null);
 });
 
 test("buildTake limita el número de notas", () => {

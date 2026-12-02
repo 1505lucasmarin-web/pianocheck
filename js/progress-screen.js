@@ -253,7 +253,7 @@ export function createProgressScreen({ loadStore, resolveScore, startPractice, p
     box.innerHTML = days.map((day) => {
       const items = list.filter((t) => t.day === day).map((t) => {
         const m = mOf(t), d = dOf(t), when = `${P.relDay(t.day, now())} ${P.hhmm(t.at)}`;
-        const tags = [P.MODE_ES[t.mode] || t.mode, P.HANDS_ES[t.hands] || t.hands, P.rangeLabel(t.range), t.loop ? "En bucle" : "", P.SOURCE_ES[t.source] || t.source].filter(Boolean).map((x) => `<span class="tag">${esc(x)}</span>`).join("");
+        const tags = [P.MODE_ES[t.mode] || t.mode, P.HANDS_ES[t.hands] || t.hands, P.rangeLabel(t.range), t.loop ? "En bucle" : "", P.SOURCE_ES[t.source] || t.source, t.fingeringUsed === true ? "Dedos: sí" : t.fingeringUsed === false ? "Dedos: no" : ""].filter(Boolean).map((x) => `<span class="tag">${esc(x)}</span>`).join("");
         const numList = [`Precisión <b>${m.accuracy} %</b>`, `Tempo <b>${m.tempoBpm ?? "—"}</b>`, `Pulso <b>${m.evenness ?? "—"}/100</b>`, `Titubeos <b>${m.hesitations}</b>`, `Errores <b>${m.wrongNotes}</b>`, `Tiempo activo <b>${P.fmtSec(m.activeSec)}</b>`];
         if (d.velocity) numList.push(`Velocity <b>${d.velocity.avg} (±${d.velocity.spread})</b>`);
         if (d.legato) numList.push(`Legato <b>${d.legato.pct} %</b>`);
