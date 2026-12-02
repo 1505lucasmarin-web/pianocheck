@@ -7,6 +7,7 @@ import { suggestFingering, fingeringMatters } from "./fingering.js";
 import { errorHand, handMarks } from "./step-feedback.js";
 import { createMetronome } from "./metronome.js";
 import { msUntil, secUntil, ctxTimeOf, sanitizeTs, pulseElapsed } from "./clock.js";
+import { summarizeFrames } from "./fps.js";
 import { createRenderer } from "./render.js";
 import { demoScore } from "./demo.js";
 import { createKeyboard, describeMove, nearestMissing, computeRange } from "./keyboard.js";
@@ -4040,9 +4041,24 @@ document.addEventListener("keydown", (e) => {
   } else if (lc.isOpen && tag !== "INPUT" && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); lc.step(e.key === "ArrowLeft" ? -1 : 1); }
 });
 
+/** Mide fps reales durante `ms` con requestAnimationFrame (para medir antes de optimizar el render, no para producción). */
+function sampleFps(ms = 4000) {
+  return new Promise((resolve) => {
+    const deltas = [];
+    const t0 = performance.now();
+    let last = t0;
+    function frame(t) {
+      deltas.push(t - last); last = t;
+      if (t - t0 < ms) requestAnimationFrame(frame); else resolve(summarizeFrames(deltas));
+    }
+    requestAnimationFrame(frame);
+  });
+}
+
 /* Gancho de verificación: sólo existe con ?debug en la URL (no altera nada en uso normal). */
 if (new URLSearchParams(location.search).has("debug")) {
   window.__pc = {
+    fps: (ms) => sampleFps(ms),
     take0: () => (pulseRun ? pulseRun.take0 : null),
     phase: () => (pulseRun ? pulseRun.phase : null),
     inject: (m, rel) => pulseNote(m, pulseRun.take0 + rel),

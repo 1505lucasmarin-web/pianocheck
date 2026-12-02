@@ -1,4 +1,8 @@
-// Dibujo de la partitura con VexFlow (global `VexFlow`, vendor/vexflow/vexflow-bravura.js).
+// Dibujo de la partitura con VexFlow (global `VexFlow`, vendor/vexflow/vexflow-bravura.js). No es SVG propio.
+// Medido con window.__pc.fps() (ver app.js, sólo con ?debug): con el Preludio BWV 846 completo (35 compases, ambas
+// manos, la pieza más densa incluida) tocando notas rápido y sostenido (~110/s) en una laptop, ~60 fps sostenidos
+// (1% low ~57). No hace falta separar capa estática y de cursor por ahora; conviene remedir en el dispositivo real
+// (tablet/celular Android) antes de optimizar nada acá.
 // API: createRenderer(container, {mode}) → { draw, setCursor, follow, markStep(i, "clean"|"dirty"|"early"|"late"), setTag, onNoteTap, onBadgeTap, clearMarks, setSelected,
 //   setPhrases, setRange, setBadges, setFocusMeasure, scrollToMeasure, setLook, redraw, destroy }
 // Dos vistas: "page" (sistemas apilados, con scroll vertical) y "cont" (toda la pieza en una sola fila que se desplaza).

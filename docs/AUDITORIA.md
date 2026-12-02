@@ -27,7 +27,7 @@ Basada en la lectura del código (≈18.800 líneas de JS, 41 archivos de test).
 - **Reloj único**: mezcla de `performance.now()` y `ctx.currentTime`. Centralizar la conversión en `clock.js` (hoy en línea en `app.js` ~1994, ~2809, ~3876; `metronome.js` ya traduce bien).
 - **Partir `app.js` por pantallas** (practice, library, review, theory, progress), cada una con su estado local y un bus de eventos chico. Empezar por practice.
 - **Micrófono (`pitch.js`, `mic.js`)**: no confiable en polifonía densa. Decidir: declarar "micrófono = melodía" o invertir en un modelo en tiempo real.
-- **Render (`render.js`, SVG propio)**: medir fps con una pieza densa antes de optimizar; si cae, separar capa estática de la partitura y capa de cursor/resaltados.
+- ~~**Render (`render.js`, SVG propio)**: medir fps con una pieza densa antes de optimizar; si cae, separar capa estática de la partitura y capa de cursor/resaltados.~~ Medido (2026-12-01): `render.js` usa VexFlow, no SVG propio. Con `window.__pc.fps()` y el Preludio BWV 846 completo (35 compases, ambas manos) tocando rápido y sostenido, ~60 fps en una laptop (1% low ~57). No hace falta separar capas por ahora; falta remedir en el dispositivo real (tablet/celular).
 - **Legibilidad a distancia**: modo "atril" con compases más grandes y menos por pantalla (a ~60–80 cm).
 - **Sobre-ingeniería**: el pipeline de importación es ~40% del código y no enseña; congelarlo hasta tener la parte pedagógica.
 - **Datos**: esquema versionado con migraciones explícitas en `store.js` (IndexedDB + Firebase).
