@@ -308,7 +308,9 @@ test('freeOnly: acepta fuentes abiertas (importables) y "gratis del titular" dec
     { title: 'Blog', url: ANON, format: 'pdf' },
     { title: 'Musicnotes', url: MN, access: 'owner-free' },                 // el modelo miente: igual es una tienda
   ] });
-  const r = await searchSong({ title: 'Gymnopédie' }, { ai, freeOnly: true, fetchImpl: async () => resp(200, anthropicReply({ results: urls.map((u) => [u, 'T']), text })) });
+  // skipAiIfLocal:false porque desde que Gymnopédie n.1 se sumó al catálogo de incluidas (pieces.js), este título
+  // ya matchea ahí y searchSong saltearía la IA (comportamiento correcto); acá se fuerza para probar el filtro freeOnly.
+  const r = await searchSong({ title: 'Gymnopédie' }, { ai, freeOnly: true, skipAiIfLocal: false, fetchImpl: async () => resp(200, anthropicReply({ results: urls.map((u) => [u, 'T']), text })) });
   assert.deepEqual(r.editions.map((e) => e.url), [IMSLP, OWNER]);
   assert.equal(r.editions[0].importable, true); assert.equal(r.editions[0].access, 'open'); assert.equal(r.editions[0].free, true);
   assert.equal(r.editions[1].importable, false); assert.equal(r.editions[1].access, 'owner-free');

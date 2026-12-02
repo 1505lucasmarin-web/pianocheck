@@ -47,3 +47,16 @@ Basada en la lectura del código (≈18.800 líneas de JS, 41 archivos de test).
 | Técnica | ~~Calibración de latencia~~ · ~~`clock.js`~~ · ~~medir fps~~ (todo hecho 2026-12-01) | ~~Decisión sobre micrófono polifónico~~ · ~~esquema versionado~~ · ~~Partir `app.js`: library-screen.js~~ (hechos 2026-12-01) · **Partir `app.js`: practice + result, juntos (pendiente, ver plan arriba)** |
 
 **Prioridad sugerida**: la cola de repaso con criterios de ascenso. — Hecha (2026-12-01). De esta auditoría sólo queda la segunda mitad de partir `app.js` (practice + result); ver el plan de la sección 3.
+
+## 5. Catálogo de piezas incluidas: ampliado con copyright vigente (2026-12-02)
+
+A pedido explícito del usuario, se borró la restricción original de este documento ("No incluir partituras con
+copyright en el repo público. Solo la obra incluida, el Preludio BWV 846 de Bach") y se sumaron 18 temas más al
+catálogo de `js/pieces.js` (antes sólo dominio público), a partir de los PDF en `Codex/2026-12-02/des/outputs/Partituras`:
+Gymnopédie n.1 (Satie, dominio público), y 17 temas con copyright vigente (Adele, Piazzolla, Billie Eilish, 3 de
+Coldplay, Conan Gray, Daft Punk, Hans Zimmer, John Legend, John Lennon, Justin Hurwitz, Leonard Cohen, Patrick Watson,
+The Beatles, Yann Tiersen, Yiruma). Tres PDF de la carpeta (Für Elise x2, Canon en Re) ya estaban cubiertos por piezas
+existentes y no se duplicaron. Cada tema nuevo es el tema principal simplificado (8 compases, progresión de acordes
+principal con una línea melódica orientativa en arpegios), escrito con el mismo `piece()`/DSL que el resto del
+catálogo — ver la nota de honestidad en el encabezado de `pieces.js` sobre qué se cotejó contra el PDF de origen
+(tonalidad/compás/tempo) y qué queda a confianza de memoria.
