@@ -1,5 +1,10 @@
 // Entrada por micrófono: captura PCM (AudioWorklet, con ScriptProcessor de respaldo) y lo pasa al detector de notas.
 // Seguro de importar en Node (no toca el DOM hasta start()).
+// Decisión (2026-12-01, ver docs/AUDITORIA.md): el micrófono es "voz sola" (melodía), no un sustituto confiable de
+// MIDI para acordes o las dos manos juntas. pitch.js ya intenta guiarse por las notas esperadas para desambiguar
+// polifonía, pero en pasajes densos sigue fallando. En vez de invertir en un modelo en tiempo real (fuera de
+// alcance para este proyecto), se declara el límite: la app lo dice en la hoja de "Conectar piano" y en A pulso
+// (que directamente no funciona con micrófono). No hace falta "arreglarlo" más allá de eso.
 import { createPitchTracker } from './pitch.js';
 
 const NAME = 'Micrófono';
