@@ -33,6 +33,7 @@ import { summarizeMistakes, measuresToPractice, groupRanges } from "./mistakes.j
 import { createTimeTracker, splitByDay, formatDuration, totals as ptTotals, TEORIA_ID, LIBRE_ID, DEFAULT_IDLE_MS, normalizeLog, dayKey } from "./practice-time.js";
 import { dueMeasures } from "./spaced.js";
 import { ladderStep, ladderBpm, LADDER_STAGES } from "./ladder.js";
+import { generateSightExercise, nextSightLevel, SIGHT_LEVELS } from "./sightread.js";
 import { buildTake, takeMetrics, dynamicsMetrics, MAX_TAKE_MS, MAX_TAKE_EVENTS } from "./takes.js";
 import { createProgressScreen } from "./progress-screen.js";
 import { createSynth } from "./synth.js";
@@ -68,7 +69,7 @@ const store = {
   saveTheory: async (...a) => (await lazy("store")).saveTheoryResult(...a),
 };
 
-const DEFAULT_SETTINGS = { provider: "anthropic", apiKey: "", model: "", onscreenKeyboard: false, micSensitivity: 0.5, seenConnectHint: false, guide: true, showPhrases: true, scoreView: "continua", scoreTheme: "hoja", scoreSize: "mediano", countIn: false, lastPractice: {}, pulseWindow: 120, tasks: {}, hideMarks: false, lastSearch: null, timbre: "piano", listenSpeed: 1, listenRepeat: false, listenHands: "both", listenMetro: false, listenCountIn: false, listenMuteMine: false, listenAlong: false, listenVolume: 0.8, holdMode: "mostrar", showPaid: false, saveTakes: true, stopOnMiss: false, lastBpm: 0, annoScale: 1, proMode: false, latencyMs: null, smartMetro: false };
+const DEFAULT_SETTINGS = { provider: "anthropic", apiKey: "", model: "", onscreenKeyboard: false, micSensitivity: 0.5, seenConnectHint: false, guide: true, showPhrases: true, scoreView: "continua", scoreTheme: "hoja", scoreSize: "mediano", countIn: false, lastPractice: {}, pulseWindow: 120, tasks: {}, hideMarks: false, lastSearch: null, timbre: "piano", listenSpeed: 1, listenRepeat: false, listenHands: "both", listenMetro: false, listenCountIn: false, listenMuteMine: false, listenAlong: false, listenVolume: 0.8, holdMode: "mostrar", showPaid: false, saveTakes: true, stopOnMiss: false, lastBpm: 0, annoScale: 1, proMode: false, latencyMs: null, smartMetro: false, sightLevel: 0 };
 let settings = { ...DEFAULT_SETTINGS };
 let current = null;      // partitura en práctica / revisión
 let hands = "both";
@@ -399,6 +400,7 @@ async function refreshLibrary() {
   renderReviewCard(list).catch(() => {});
   renderSearchCard();
   refreshTheoryCard();
+  refreshSightCard();
   const tk = settings.tasks || {}, tIds = Object.keys(tk).filter((id) => list.some((x) => x.id === id)).sort((p, q) => (tk[q].at || 0) - (tk[p].at || 0));
   const tHtml = [];
   for (const id of tIds) tHtml.push(taskCardHtml(list.find((x) => x.id === id), tk[id], await store.attempts(id)));
@@ -1938,6 +1940,38 @@ function leaveTheory() { theory.leave(); closePSheet(true); stopMic(); $("toast"
 for (const id of ["open-theory", "welcome-theory"]) {
   $(id).addEventListener("click", () => openTheory().catch((e) => toast("Error: " + e.message, 4000)));
 }
+
+/* ----- Lectura a primera vista: ejercicios cortos, sin ensayo previo, al pulso (ver sightread.js) ----- */
+let sightActive = false, sightIdx = 0;
+function refreshSightCard() {
+  const idx = clampN(Math.round(settings.sightLevel || 0), 0, SIGHT_LEVELS.length - 1);
+  $("sight-card-sub").textContent = `Nivel ${idx + 1} de ${SIGHT_LEVELS.length} · ${SIGHT_LEVELS[idx].name}`;
+}
+function startSightExercise() {
+  const idx = clampN(Math.round(settings.sightLevel || 0), 0, SIGHT_LEVELS.length - 1);
+  const lvl = SIGHT_LEVELS[idx];
+  const sc = validateScore(generateSightExercise(lvl)).score;
+  sc.id = "sight-temp";   // ejercicio al azar: no se guarda en la biblioteca ni en el historial (ver takeEnd/saveAttempt)
+  startPractice(sc, { hands: lvl.hands, mode: "pulso" });
+  sightActive = true; sightIdx = idx;
+  toast("Sin ensayo: tocá directamente al pulso, sin escuchar antes.", 3800);
+}
+$("sight-go-card").addEventListener("click", () => startSightExercise());
+$("sight-next").addEventListener("click", () => startSightExercise());
+$("sight-exit").addEventListener("click", () => { sightActive = false; goLibrary(); });
+/** Reemplaza la acción sugerida normal del Resultado por "Siguiente ejercicio" + el nivel que sigue. */
+function renderSightResult(sum) {
+  $("result-action").hidden = true; $("result-compare").hidden = true; $("result-badge").hidden = true;
+  $("result-retry").hidden = true;
+  const lvl = SIGHT_LEVELS[sightIdx];
+  const nextIdx = nextSightLevel(sightIdx, sum);
+  const verdict = nextIdx > sightIdx ? "¡Subís de nivel!" : nextIdx < sightIdx ? "Bajamos un nivel para afianzar." : "Seguís en este nivel.";
+  $("sight-result").hidden = false;
+  $("sight-result-t").textContent = verdict;
+  $("sight-result-sub").textContent = `${lvl.name} · ${sum.pctCorrect}% correctas${sum.pctOnTime != null ? `, ${sum.pctOnTime}% a tiempo` : ""}`;
+  settings.sightLevel = nextIdx;
+  store.saveSettings({ sightLevel: nextIdx }).catch(() => {});
+}
 $("th-back").addEventListener("click", () => goLibrary());
 $("th-body").addEventListener("click", (e) => theory.onBodyClick(e));
 $("th-aux").addEventListener("click", () => theory.onAux());
@@ -2377,7 +2411,7 @@ function curMeasure() { const s = curStep(); return s ? s.measure : passage ? pa
 function startPractice(score, o = {}) {
   const r = o.resume || null;
   current = score;
-  ladder = null;
+  ladder = null; sightActive = false;
   hands = o.hands || (r && r.hands) || "both";
   const n = (score.measures || []).length;
   passage = null;
@@ -3160,6 +3194,7 @@ function listenLeave(reason) {
 /** Play: toda la pieza (o el bucle / rango activo) con el cursor, el piano guía y la partitura siguiendo la música. */
 function openListen(o = {}) {
   if (!current) return;
+  if (sightActive) { toast("Lectura a primera vista: sin ensayo previo, no se puede escuchar antes de tocar.", 3600); return; }
   closePSheet(true);
   const r = passage ? { from: passage.from, to: passage.to } : null;
   lcP.open({ range: r, bpm: current.bpm || 80, repeat: isLoop() ? true : undefined, autoplay: true, ...o });
@@ -3392,6 +3427,7 @@ function collectRun() {
 async function showResult() {
   if (isPulso()) { await showPulseResult(); return; }
   if (!session || screen !== "practice") return;
+  $("result-retry").hidden = false; $("sight-result").hidden = true;
   const run = collectRun();
   const n = N(), range = passage && !isWholeRange(passage, n) ? { from: passage.from, to: passage.to } : null;
   const cov = coverage(steps, run.done);
@@ -3501,7 +3537,7 @@ function renderCompare(rec, prev, fin, acc, range, n) {
 }
 async function saveAttempt(rec) {
   let prev = [], saved = rec;
-  if (rec.scoreId && !attemptSaved) {
+  if (rec.scoreId && !attemptSaved && !sightActive) {   // lectura a primera vista: ejercicio al azar, no se guarda historial ni toma
     attemptSaved = true;
     try { prev = await store.attempts(rec.scoreId); saved = await store.addAttempt(rec); } catch (e) { console.warn("Historial:", e.message); }
     lastTakeInfo = null;
@@ -3513,6 +3549,7 @@ const animBar = (id, v) => { const e = $(id); e.style.transition = "none"; e.sty
 
 async function showPulseResult() {
   if (!pulse || screen !== "practice") return;
+  $("result-retry").hidden = false; $("sight-result").hidden = true;
   stopPulse(); metro.stop(); syncMetroUi();
   if (pulseRun && pulseRun.take0 != null) pulse.tick(pulseElapsed(performance.now(), pulseRun.take0, latencyMs()));
   const res = pulse.result(), sum = res.summary, n = N(), loop = isLoop();
@@ -3559,6 +3596,7 @@ async function showPulseResult() {
   renderStrip(measureStates(res.scored, steps, n));
   $((sum.total === 0 ? "result-retry" : "result-action-btn")).focus();
   celebratePerfectTake(rec);
+  if (sightActive) renderSightResult(sum);
 }
 
 /* compartir resumen */
@@ -3923,7 +3961,7 @@ async function takeEnd(rec) {
   });
   if (!take) return null;   // menos de 5 notas: no se guarda
   const st = await lazy("store");
-  const saveOn = settings.saveTakes !== false;
+  const saveOn = !sightActive && settings.saveTakes !== false;   // lectura a primera vista: ejercicio al azar, no se guarda
   if (saveOn) {
     await st.saveTake(take);
     if (audio && audio.blob && audio.blob.size) { try { await st.putTakeAudio(take.id, audio.blob, audio.mime); take.hasAudio = true; } catch (e) { console.warn("Audio:", e.message); } }
@@ -3931,7 +3969,7 @@ async function takeEnd(rec) {
   }
   const steps = buildSteps(current, take.hands);
   const metrics = takeMetrics(take, steps);
-  st.recordTakeForReview(take.scoreId, metrics.perMeasure).catch((e) => console.warn("Cola de repaso:", e.message));
+  if (!sightActive) st.recordTakeForReview(take.scoreId, metrics.perMeasure).catch((e) => console.warn("Cola de repaso:", e.message));
   return { take, saved: saveOn, metrics, dynamics: dynamicsMetrics(take, steps) };
 }
 /** Línea «Toma guardada · 1 min 42 s · ♩ 58 efectivo · pulso 81/100 · legato 76 %» en el Resultado. Velocity y legato
