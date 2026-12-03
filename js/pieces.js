@@ -15,6 +15,11 @@
 //  - Gymnopédie n.1 y los temas con copyright (Adele, Coldplay, Beatles, etc.): el tema principal escrito de memoria
 //    (son piezas muy conocidas) y cotejado contra el PDF de origen en tonalidad, compás y tempo; no es una lectura
 //    nota por nota del PDF (no hay garantía de que coincida exacto con esa edición en particular).
+//    Revisión (2026-12-03): se cotejó cada tema de nuevo contra una segunda tanda de PDF (arreglos reales con
+//    acompañamiento, de fuentes verificadas) y se corrigió tempo/tonalidad/progresión de acordes donde no coincidía
+//    (Libertango, Clocks, Heather, Cornfield Chase, All of Me, Imagine, City of Stars, Hallelujah, Let It Be,
+//    No Time to Die); Cornfield Chase se reemplazó entero (la fuente anterior era un arreglo a dos pianos, retirado
+//    por el usuario de la colección). El resto ya coincidía y quedó sin cambios.
 // Los acompañamientos ("Con acompañamiento") son armonizaciones sencillas propias, no transcripciones.
 //
 // `pickupBeats` (en la versión): si la partitura empieza con anacrusa declarada, el primer compás dura esa cantidad de
@@ -170,33 +175,43 @@ const AD_RH = [
 ];
 const AD_LH = ['<A>:w', 'g#2+c#3+e3:w', '<F#m>:w', '<D>:w', '<A>:w', 'g#2+c#3+e3:w', '<F#m>:w', '<D>:w'];
 
-// --- Libertango (Piazzolla), tema simplificado (ostinato de bajo en corcheas + arpegio sobre Am-Dm-E), La menor, 4/4
+// --- Libertango (Piazzolla), tema simplificado: ostinato de bajo (tresillo 3+3+2) + arpegio sobre la progresión real
+// (Am-B/A-Dm/A-Am-Am/G-F#dim-Fdim-E7b9), cotejada contra la partitura de Pierre Husson (♩=160). La menor, 4/4
 const LT_RH = [
-  'a4:8 c5:8 e5:8 a5:8 e5:8 c5:8 a4:8 e5:8', 'a4:8 c5:8 e5:8 a5:8 e5:8 c5:8 a4:8 e5:8',
-  'd4:8 f4:8 a4:8 d5:8 a4:8 f4:8 d4:8 a4:8', 'd4:8 f4:8 a4:8 d5:8 a4:8 f4:8 d4:8 a4:8',
-  'e4:8 g#4:8 b4:8 e5:8 b4:8 g#4:8 e4:8 b4:8', 'e4:8 g#4:8 b4:8 e5:8 b4:8 g#4:8 e4:8 b4:8',
-  'a4:8 c5:8 e5:8 a5:8 e5:8 c5:8 a4:8 e5:8', 'a4:8 c5:8 e5:8 a5:8 e5:8 c5:8 a4:8 e5:8',
+  'a4:8 c5:8 e5:8 a4:8 c5:8 e5:8 a4:8 e5:8', 'b4:8 d#5:8 f#5:8 b4:8 d#5:8 f#5:8 b4:8 f#5:8',
+  'd4:8 f4:8 a4:8 d5:8 a4:8 f4:8 d4:8 a4:8', 'a4:8 c5:8 e5:8 a4:8 c5:8 e5:8 a4:8 e5:8',
+  'a4:8 c5:8 e5:8 a4:8 c5:8 e5:8 a4:8 e5:8', 'f#4:8 a4:8 c5:8 f#4:8 c5:8 a4:8 f#4:8 c5:8',
+  'f4:8 ab4:8 b4:8 f4:8 b4:8 ab4:8 f4:8 b4:8', 'e4:8 g#4:8 b4:8 f5:8 b4:8 g#4:8 e4:8 f5:8',
 ];
 const LT_LH = [
-  'a2:8 a2:8 a2:8 a2:8 a2:8 a2:8 a2:8 a2:8', 'a2:8 a2:8 a2:8 a2:8 a2:8 a2:8 a2:8 a2:8',
-  'd2:8 d2:8 d2:8 d2:8 d2:8 d2:8 d2:8 d2:8', 'd2:8 d2:8 d2:8 d2:8 d2:8 d2:8 d2:8 d2:8',
-  'e2:8 e2:8 e2:8 e2:8 e2:8 e2:8 e2:8 e2:8', 'e2:8 e2:8 e2:8 e2:8 e2:8 e2:8 e2:8 e2:8',
-  'a2:8 a2:8 a2:8 a2:8 a2:8 a2:8 a2:8 a2:8', 'a2:8 a2:8 a2:8 a2:8 a2:8 a2:8 a2:8 a2:8',
+  'a2:q. a2:q. a2:q', 'a2:q. a2:q. a2:q',
+  'a2:q. a2:q. a2:q', 'a2:q. a2:q. a2:q',
+  'g2:q. g2:q. g2:q', 'f#2:q. f#2:q. f#2:q',
+  'f2:q. f2:q. f2:q', 'e2:q. e2:q. e2:q',
 ];
 
-// --- No Time to Die (Billie Eilish), tema principal simplificado (Em-C-A-B), Mi menor, 4/4
+// --- No Time to Die (Billie Eilish), tema principal (Em-C-A-B), arpegio fluido como en la introducción real
+// (Xenobii/Nobii Piano arr., ♩=70), Mi menor, 4/4
 const NT_RH = [
-  'e4:q g4:q b4:q e5:q', 'c4:q e4:q g4:q c5:q', 'a3:q c#4:q e4:q a4:q', 'b3+d#4+f#4:w',
-  'e4:q g4:q b4:q e5:q', 'c4:q e4:q g4:q c5:q', 'a3:q c#4:q e4:q. a4:8', 'b4:w',
+  'e4:8 g4:8 b4:8 e5:8 b4:8 g4:8 e4:8 b4:8', 'c4:8 e4:8 g4:8 c5:8 g4:8 e4:8 c4:8 g4:8',
+  'a3:8 c#4:8 e4:8 a4:8 e4:8 c#4:8 a3:8 e4:8', 'b3:8 d#4:8 f#4:8 b4:8 f#4:8 d#4:8 b3:8 f#4:8',
+  'e4:8 g4:8 b4:8 e5:8 b4:8 g4:8 e4:8 b4:8', 'c4:8 e4:8 g4:8 c5:8 g4:8 e4:8 c4:8 g4:8',
+  'a3:8 c#4:8 e4:8 a4:8 e4:8 c#4:8 a3:8 e4:8', 'b3:8 d#4:8 f#4:8 b4:8 f#4:8 d#4:8 b3:8 f#4:8',
 ];
 const NT_LH = ['e2:w', 'c2:w', 'a2:w', 'b2:w', 'e2:w', 'c2:w', 'a2:w', 'b2:w'];
 
-// --- Clocks (Coldplay), ostinato de piano simplificado (Eb-Bb-Fm-Cm) sobre el que se arma toda la canción
+// --- Clocks (Coldplay), ostinato de piano (Eb-Bb-Fm-Cm), cotejado contra la versión de Vika Yermolyeva (misma
+// idea: ostinato constante en la derecha, la izquierda también en corcheas sobre el acorde). Mi bemol mayor, 4/4
 const CL_RH = ['eb5:8 bb4:8 c5:8 bb4:8 eb5:8 bb4:8 c5:8 bb4:8', 'eb5:8 bb4:8 c5:8 bb4:8 eb5:8 bb4:8 c5:8 bb4:8',
   'eb5:8 bb4:8 c5:8 bb4:8 eb5:8 bb4:8 c5:8 bb4:8', 'eb5:8 bb4:8 c5:8 bb4:8 eb5:8 bb4:8 c5:8 bb4:8',
   'eb5:8 bb4:8 c5:8 bb4:8 eb5:8 bb4:8 c5:8 bb4:8', 'eb5:8 bb4:8 c5:8 bb4:8 eb5:8 bb4:8 c5:8 bb4:8',
   'eb5:8 bb4:8 c5:8 bb4:8 eb5:8 bb4:8 c5:8 bb4:8', 'eb5:8 bb4:8 c5:8 bb4:8 eb5:8 bb4:8 c5:8 bb4:8'];
-const CL_LH = ['eb2:w', 'bb1:w', 'f2:w', 'c2:w', 'eb2:w', 'bb1:w', 'f2:w', 'c2:w'];
+const CL_LH = [
+  'eb2:8 bb2:8 eb3:8 bb2:8 eb2:8 bb2:8 eb3:8 bb2:8', 'bb1:8 f2:8 bb2:8 f2:8 bb1:8 f2:8 bb2:8 f2:8',
+  'f2:8 c3:8 f3:8 c3:8 f2:8 c3:8 f3:8 c3:8', 'c2:8 g2:8 c3:8 g2:8 c2:8 g2:8 c3:8 g2:8',
+  'eb2:8 bb2:8 eb3:8 bb2:8 eb2:8 bb2:8 eb3:8 bb2:8', 'bb1:8 f2:8 bb2:8 f2:8 bb1:8 f2:8 bb2:8 f2:8',
+  'f2:8 c3:8 f3:8 c3:8 f2:8 c3:8 f3:8 c3:8', 'c2:8 g2:8 c3:8 g2:8 c2:8 g2:8 c3:8 g2:8',
+];
 
 // --- Viva la Vida (Coldplay), tema principal simplificado (Cm-Ab-Eb-Bb), Do menor, 4/4
 const VV_RH = [
@@ -212,12 +227,15 @@ const YL_RH = [
 ];
 const YL_LH = ['b2:w', 'f#2:w', 'e2:w', 'b2:w', 'b2:w', 'f#2:w', 'e2:w', 'b2:w'];
 
-// --- Heather (Conan Gray), tema principal simplificado (F-Am-Dm-C), Fa mayor, 3/4
+// --- Heather (Conan Gray), tema principal (F-Am-Dm-C), corregido a 6/8 (la fuente real: ♩.=46) con arpegio por
+// grupo de tres corcheas, Fa mayor, 6/8
 const HT_RH = [
-  'f4:q a4:q c5:q', 'a3:q c4:q e4:q', 'd4:q f4:q a4:q', 'c4:q e4:q g4:q',
-  'f4:q a4:q c5:q', 'a3:q c4:q e4:q', 'd4:q f4:q a4:q', 'c4:q e4:q g4:q',
+  'f4:8 a4:8 c5:8 f4:8 a4:8 c5:8', 'a3:8 c4:8 e4:8 a3:8 c4:8 e4:8',
+  'd4:8 f4:8 a4:8 d4:8 f4:8 a4:8', 'c4:8 e4:8 g4:8 c4:8 e4:8 g4:8',
+  'f4:8 a4:8 c5:8 f4:8 a4:8 c5:8', 'a3:8 c4:8 e4:8 a3:8 c4:8 e4:8',
+  'd4:8 f4:8 a4:8 d4:8 f4:8 a4:8', 'c4:8 e4:8 g4:8 c4:8 e4:8 g4:8',
 ];
-const HT_LH = ['f2:h.', 'a2:h.', 'd2:h.', 'c2:h.', 'f2:h.', 'a2:h.', 'd2:h.', 'c2:h.'];
+const HT_LH = ['f2:q. f2:q.', 'a2:q. a2:q.', 'd2:q. d2:q.', 'c2:q. c2:q.', 'f2:q. f2:q.', 'a2:q. a2:q.', 'd2:q. d2:q.', 'c2:q. c2:q.'];
 
 // --- Within (Daft Punk), tema principal simplificado (Bbm-Gb-Ebm-Ab), Si bemol menor, 4/4
 const WI_RH = [
@@ -226,41 +244,43 @@ const WI_RH = [
 ];
 const WI_LH = ['bb2:w', 'gb2:w', 'eb2:w', 'ab2:w', 'bb2:w', 'gb2:w', 'eb2:w', 'ab2:w'];
 
-// --- Cornfield Chase (Hans Zimmer, Interstellar), ostinato simplificado (C-G-Am-F), Do mayor, 3/4
+// --- Cornfield Chase (Hans Zimmer, Interstellar), reemplaza la versión anterior (arreglo a dos pianos, retirado):
+// ahora a partir del arreglo real de Islam Albakov para un solo pianista (♩=85), melodía en notas largas sobre
+// acordes sostenidos (C-G-Am-F), Do mayor, 3/4
 const CF_RH = [
-  'c4:8 e4:8 g4:8 c5:8 g4:8 e4:8', 'g3:8 b3:8 d4:8 g4:8 d4:8 b3:8', 'a3:8 c4:8 e4:8 a4:8 e4:8 c4:8', 'f3:8 a3:8 c4:8 f4:8 c4:8 a3:8',
-  'c4:8 e4:8 g4:8 c5:8 g4:8 e4:8', 'g3:8 b3:8 d4:8 g4:8 d4:8 b3:8', 'a3:8 c4:8 e4:8 a4:8 e4:8 c4:8', 'f3:8 a3:8 c4:8 f4:8 c4:8 a3:8',
+  'r:q d5:h', 'g4:q f4:h', 'g4:q a4:h', 'g4:q f4:h',
+  'e4:q d4:h', 'e4:q g4:h', 'a4:q g4:h', 'f4:q e4:h',
 ];
 const CF_LH = [
   'c2+e2+g2:h.', 'g2+b2+d3:h.', 'a2+c3+e3:h.', 'f2+a2+c3:h.',
   'c2+e2+g2:h.', 'g2+b2+d3:h.', 'a2+c3+e3:h.', 'f2+a2+c3:h.',
 ];
 
-// --- All of Me (John Legend), tema principal simplificado (Ab-Fm-Bbm-Eb), La bemol mayor, 4/4
+// --- All of Me (John Legend), tema principal (Fm-Db-Ab-Eb), cotejado contra la transcripción de Joyce Leong
+// ("With feeling", ♩=124, acordes impresos Fm-Db-Ab-Eb), Fa menor, 4/4
 const AM_RH = [
-  'ab3:q c4:q eb4:q ab4:q', 'f3:q ab3:q c4:q f4:q', 'bb3:q db4:q f4:q bb4:q', 'eb3:q g3:q bb3:q eb4:q',
-  'ab3:q c4:q eb4:q ab4:q', 'f3:q ab3:q c4:q f4:q', 'bb3:q db4:q f4:q bb4:q', 'eb3:q g3:q bb3:q eb4:q',
+  'f3:q ab3:q c4:q f4:q', 'db4:q f4:q ab4:q db5:q', 'ab3:q c4:q eb4:q ab4:q', 'eb3:q g3:q bb3:q eb4:q',
+  'f3:q ab3:q c4:q f4:q', 'db4:q f4:q ab4:q db5:q', 'ab3:q c4:q eb4:q ab4:q', 'eb3:q g3:q bb3:q eb4:q',
 ];
-const AM_LH = ['ab2:w', 'f2:w', 'bb2:w', 'eb2:w', 'ab2:w', 'f2:w', 'bb2:w', 'eb2:w'];
+const AM_LH = ['f2:w', 'db2:w', 'ab2:w', 'eb2:w', 'f2:w', 'db2:w', 'ab2:w', 'eb2:w'];
 
-// --- Imagine (John Lennon), tema principal simplificado (intro instrumental + entrada de la melodía), Do mayor, 4/4
+// --- Imagine (John Lennon), tema principal: Do mayor 7 - Fa mayor 7, cotejado contra el arreglo de Hans Piano
+// ("Intro"/"Verse A", ♩=64, acordes impresos CΔ7-FΔ7), Do mayor, 4/4
 const IM_RH = [
-  'r:w', 'r:w', 'r:w', 'r:w',
-  'e4:q g4:q e4:q c4:q', 'f4:q a4:q f4:q c4:q', 'e4:q g4:q e4:q c4:q', 'f4:q a4:q f4:q c4:q',
+  'c4:8 e4:8 g4:8 b4:8 c5:8 b4:8 g4:8 e4:8', 'f3:8 a3:8 c4:8 e4:8 f4:8 e4:8 c4:8 a3:8',
+  'c4:8 e4:8 g4:8 b4:8 c5:8 b4:8 g4:8 e4:8', 'f3:8 a3:8 c4:8 e4:8 f4:8 e4:8 c4:8 a3:8',
+  'c4:8 e4:8 g4:8 b4:8 c5:8 b4:8 g4:8 e4:8', 'f3:8 a3:8 c4:8 e4:8 f4:8 e4:8 c4:8 a3:8',
+  'c4:8 e4:8 g4:8 b4:8 c5:8 b4:8 g4:8 e4:8', 'f3:8 a3:8 c4:8 e4:8 f4:8 e4:8 c4:8 a3:8',
 ];
-const IM_LH = [
-  'c3:8 e3:8 g3:8 c4:8 c3:8 e3:8 g3:8 c4:8', 'c3:8 f3:8 a3:8 c4:8 c3:8 f3:8 a3:8 c4:8',
-  'c3:8 e3:8 g3:8 c4:8 c3:8 e3:8 g3:8 c4:8', 'c3:8 f3:8 a3:8 c4:8 c3:8 f3:8 a3:8 c4:8',
-  'c3:8 e3:8 g3:8 c4:8 c3:8 e3:8 g3:8 c4:8', 'c3:8 f3:8 a3:8 c4:8 c3:8 f3:8 a3:8 c4:8',
-  'c3:8 e3:8 g3:8 c4:8 c3:8 e3:8 g3:8 c4:8', 'c3:8 f3:8 a3:8 c4:8 c3:8 f3:8 a3:8 c4:8',
-];
+const IM_LH = ['c2:w', 'f2:w', 'c2:w', 'f2:w', 'c2:w', 'f2:w', 'c2:w', 'f2:w'];
 
-// --- City of Stars (Justin Hurwitz, La La Land), tema principal simplificado (Gm7-C7-Dm7...), Re menor, 4/4
+// --- City of Stars (Justin Hurwitz, La La Land), cotejado contra el arreglo "for easy piano" de Anne Ku
+// (Gm-C-Dm, ♩=100, letra "City of stars..." alineada con esos acordes), Re menor, 4/4
 const CS_RH = [
-  'g3:q bb3:q d4:q f4:q', 'c4:q e4:q g4:q bb4:q', 'd4:q f4:q a4:q c5:q', 'g3:q bb3:q d4:q f4:q',
-  'c4:q e4:q g4:q bb4:q', 'f3:q a3:q c4:q e4:q', 'd4:q f4:q a4:q c5:q', 'g3:q bb3:q d4:q f4:q',
+  'g3:q bb3:q d4:q g4:q', 'g3:q bb3:q d4:q g4:q', 'c4:q e4:q g4:q c5:q', 'c4:q e4:q g4:q c5:q',
+  'd4:q f4:q a4:q d5:q', 'd4:q f4:q a4:q d5:q', 'g3:q bb3:q d4:q g4:q', 'c4:q e4:q g4:q c5:q',
 ];
-const CS_LH = ['g2:w', 'c2:w', 'd2:w', 'g2:w', 'c2:w', 'f2:w', 'd2:w', 'g2:w'];
+const CS_LH = ['g2:w', 'g2:w', 'c2:w', 'c2:w', 'd2:w', 'd2:w', 'g2:w', 'c2:w'];
 
 // --- Hallelujah (Leonard Cohen), tema principal simplificado (C-Am-F-G), Do mayor, 6/8
 const HL_RH = [
@@ -362,10 +382,10 @@ export const PIECES = [
     { bpm: 67, timeSig: [4, 4], keySig: 'A' }, AD_RH, AD_LH),
   piece('libertango', 'Libertango (tema)', 'Astor Piazzolla',
     ['libertango', 'piazzolla', 'astor piazzolla', 'libertango piazzolla'],
-    { bpm: 126, timeSig: [4, 4], keySig: 'Am' }, LT_RH, LT_LH),
+    { bpm: 160, timeSig: [4, 4], keySig: 'Am' }, LT_RH, LT_LH),
   piece('no-time-to-die', 'No Time to Die (tema)', 'Billie Eilish',
     ['no time to die', 'billie eilish', 'billie eilish no time to die'],
-    { bpm: 72, timeSig: [4, 4], keySig: 'Em' }, NT_RH, NT_LH),
+    { bpm: 70, timeSig: [4, 4], keySig: 'Em' }, NT_RH, NT_LH),
   piece('clocks', 'Clocks (tema)', 'Coldplay',
     ['clocks', 'coldplay', 'coldplay clocks'],
     { bpm: 131, timeSig: [4, 4], keySig: 'Eb' }, CL_RH, CL_LH),
@@ -377,31 +397,31 @@ export const PIECES = [
     { bpm: 88, timeSig: [4, 4], keySig: 'B' }, YL_RH, YL_LH),
   piece('heather', 'Heather (tema)', 'Conan Gray',
     ['heather', 'conan gray', 'conan gray heather'],
-    { bpm: 75, timeSig: [3, 4], keySig: 'F' }, HT_RH, HT_LH),
+    { bpm: 69, timeSig: [6, 8], keySig: 'F' }, HT_RH, HT_LH),
   piece('within', 'Within (tema)', 'Daft Punk',
     ['within', 'daft punk', 'daft punk within', 'random access memories'],
     { bpm: 110, timeSig: [4, 4], keySig: 'Bbm' }, WI_RH, WI_LH),
   piece('cornfield-chase', 'Cornfield Chase (tema)', 'Hans Zimmer',
     ['cornfield chase', 'hans zimmer', 'interstellar', 'hans zimmer cornfield chase', 'hans zimmer interstellar'],
-    { bpm: 96, timeSig: [3, 4], keySig: 'C' }, CF_RH, CF_LH),
+    { bpm: 85, timeSig: [3, 4], keySig: 'C' }, CF_RH, CF_LH),
   piece('all-of-me', 'All of Me (tema)', 'John Legend',
     ['all of me', 'john legend', 'john legend all of me'],
-    { bpm: 120, timeSig: [4, 4], keySig: 'Ab' }, AM_RH, AM_LH),
+    { bpm: 124, timeSig: [4, 4], keySig: 'Fm' }, AM_RH, AM_LH),
   piece('imagine', 'Imagine (tema)', 'John Lennon',
     ['imagine', 'john lennon', 'john lennon imagine'],
-    { bpm: 80, timeSig: [4, 4], keySig: 'C' }, IM_RH, IM_LH),
+    { bpm: 64, timeSig: [4, 4], keySig: 'C' }, IM_RH, IM_LH),
   piece('city-of-stars', 'City of Stars (tema)', 'Justin Hurwitz',
     ['city of stars', 'la la land', 'justin hurwitz', 'justin hurwitz city of stars'],
-    { bpm: 85, timeSig: [4, 4], keySig: 'Dm' }, CS_RH, CS_LH),
+    { bpm: 100, timeSig: [4, 4], keySig: 'Dm' }, CS_RH, CS_LH),
   piece('hallelujah', 'Hallelujah (tema)', 'Leonard Cohen',
     ['hallelujah', 'leonard cohen', 'leonard cohen hallelujah'],
-    { bpm: 70, timeSig: [6, 8], keySig: 'C' }, HL_RH, HL_LH),
+    { bpm: 84, timeSig: [6, 8], keySig: 'C' }, HL_RH, HL_LH),
   piece('je-te-laisserai-des-mots', 'Je te laisserai des mots (tema)', 'Patrick Watson',
     ['je te laisserai des mots', 'patrick watson', 'patrick watson je te laisserai des mots'],
     { bpm: 100, timeSig: [3, 4], keySig: 'D' }, JL_RH, JL_LH),
   piece('let-it-be', 'Let It Be (tema)', 'The Beatles',
     ['let it be', 'the beatles', 'beatles let it be'],
-    { bpm: 72, timeSig: [4, 4], keySig: 'C' }, LB_RH, LB_LH),
+    { bpm: 70, timeSig: [4, 4], keySig: 'C' }, LB_RH, LB_LH),
   piece('comptine', "Comptine d'un autre été (tema)", 'Yann Tiersen',
     ['comptine dun autre ete', "comptine d'un autre été", 'yann tiersen', 'amelie', 'amélie'],
     { bpm: 160, timeSig: [4, 4], keySig: 'G' }, CT_RH, CT_LH),
