@@ -369,6 +369,7 @@ export function createPracticeScreen(deps) {
   function setMetroBpm(n, silent) {
     metroBpm = Math.max(10, Math.min(240, Math.round(n))); syncMetroRate(); holds.setBpm(metroBpm, performance.now());
     $("bpm-val").textContent = metroBpm; $("tempo-t").textContent = `♩ ${metroBpm} BPM`;
+    if (current) { const orig = current.bpm || 80; $("bpm-original-n").textContent = orig; $("bpm-original").disabled = metroBpm === orig; }
     $("btn-tempo").setAttribute("aria-label", `Tempo: ${metroBpm} negras por minuto${isPulso() ? ", modo A pulso" : ""}. Tocá para cambiarlo o elegir el modo`);
     if (!silent) {
       const s = getSettings();
@@ -388,6 +389,7 @@ export function createPracticeScreen(deps) {
   }
   holdRepeat($("bpm-down"), { onTap: () => setMetroBpm(metroBpm - 4), onTick: (n) => setMetroBpm(metroBpm - (n < 10 ? 2 : 5)), onEnd: () => {} });
   holdRepeat($("bpm-up"), { onTap: () => setMetroBpm(metroBpm + 4), onTick: (n) => setMetroBpm(metroBpm + (n < 10 ? 2 : 5)), onEnd: () => {} });
+  $("bpm-original").addEventListener("click", () => { if (current) setMetroBpm(current.bpm || 80); });
   $("stop-miss").addEventListener("change", (e) => {
     const s = getSettings(); s.stopOnMiss = e.target.checked; store.saveSettings({ stopOnMiss: s.stopOnMiss }).catch(() => {});
     if (session && session.setMaxStreak) session.setMaxStreak(isLoop() || !stopOnMiss() ? 999 : MAX_STREAK);

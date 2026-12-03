@@ -1821,19 +1821,19 @@ function refreshInstrumentUI() {
   const el = $("instr-status");
   if (currentProgram == null) { el.hidden = true; return; }
   el.hidden = false;
-  const info = instruments.infoOf(settings.instrumentNames, settings.instrumentUsage, currentProgram, instruments.FP_30X_TONES);
+  const info = instruments.infoOf(settings.instrumentNames, settings.instrumentUsage, currentProgram);
   $("instr-name").textContent = instruments.labelOf(info);
   $("instr-num").textContent = String(info.display);
   $("instr-rename").setAttribute("aria-label", info.name ? `Renombrar «${info.name}»` : `Ponerle nombre al programa ${info.display}`);
 }
 function renderInstrumentList() {
-  const list = instruments.rankedList(settings.instrumentNames, settings.instrumentUsage, instruments.FP_30X_TONES).slice(0, 8);
+  const list = instruments.rankedList(settings.instrumentNames, settings.instrumentUsage).slice(0, 8);
   const el = $("instr-list");
   el.hidden = !list.length;
-  el.innerHTML = list.map((info) => `<li><button class="btn ghost sm instr-item" type="button" data-p="${info.program}">${esc(instruments.labelOf(info))}<span class="instr-n">${info.count}</span></button></li>`).join("");
+  el.innerHTML = list.map((info) => `<li><button class="btn ghost sm instr-item" type="button" data-p="${info.program}">${esc(instruments.labelOf(info))} <span class="instr-pn">#${info.display}</span><span class="instr-n">${info.count}</span></button></li>`).join("");
 }
 function renameInstrument(program) {
-  const info = instruments.infoOf(settings.instrumentNames, settings.instrumentUsage, program, instruments.FP_30X_TONES);
+  const info = instruments.infoOf(settings.instrumentNames, settings.instrumentUsage, program);
   const given = window.prompt(`Nombre para el programa ${info.display} (como lo llama tu piano):`, info.name || "");
   if (given === null) return;
   const clean = instruments.sanitizeName(given);
