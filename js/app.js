@@ -3,6 +3,7 @@ import { validateScore, buildSteps, midiName, midiToKey, keyToMidi, isTied } fro
 import { createSession } from "./engine.js";
 import { createMidiInput } from "./midi.js";
 import { createMidiChord } from "./midi-chord.js";
+import * as instruments from "./instruments.js";
 import { suggestFingering, fingeringMatters } from "./fingering.js";
 import { errorHand, handMarks } from "./step-feedback.js";
 import { createMetronome } from "./metronome.js";
@@ -71,7 +72,7 @@ const store = {
   saveTheory: async (...a) => (await lazy("store")).saveTheoryResult(...a),
 };
 
-const DEFAULT_SETTINGS = { provider: "anthropic", apiKey: "", model: "", onscreenKeyboard: false, micSensitivity: 0.5, seenConnectHint: false, guide: true, showPhrases: true, scoreView: "continua", scoreTheme: "hoja", scoreSize: "mediano", countIn: false, lastPractice: {}, pulseWindow: 120, tasks: {}, hideMarks: false, lastSearch: null, timbre: "piano", listenSpeed: 1, listenRepeat: false, listenHands: "both", listenMetro: false, listenCountIn: false, listenMuteMine: false, listenAlong: false, listenVolume: 0.8, holdMode: "mostrar", showPaid: false, saveTakes: true, stopOnMiss: false, lastBpm: 0, annoScale: 1, proMode: false, latencyMs: null, smartMetro: false, sightLevel: 0, hideMelodyOnly: true };
+const DEFAULT_SETTINGS = { provider: "anthropic", apiKey: "", model: "", onscreenKeyboard: false, micSensitivity: 0.5, seenConnectHint: false, guide: true, showPhrases: true, scoreView: "continua", scoreTheme: "hoja", scoreSize: "mediano", countIn: false, lastPractice: {}, pulseWindow: 120, tasks: {}, hideMarks: false, lastSearch: null, timbre: "piano", listenSpeed: 1, listenRepeat: false, listenHands: "both", listenMetro: false, listenCountIn: false, listenMuteMine: false, listenAlong: false, listenVolume: 0.8, holdMode: "mostrar", showPaid: false, saveTakes: true, stopOnMiss: false, lastBpm: 0, annoScale: 1, proMode: false, latencyMs: null, smartMetro: false, sightLevel: 0, hideMelodyOnly: true, instrumentNames: {}, instrumentUsage: {} };
 let settings = { ...DEFAULT_SETTINGS };
 let current = null;      // partitura en práctica / revisión
 let hands = "both";
@@ -1804,6 +1805,7 @@ function refreshInputPill() {
 function syncInputSheet() {
   $("input-lead").textContent = midiConnected ? "Piano MIDI conectado." : mic && mic.running ? "El micrófono está escuchando." : settings.onscreenKeyboard ? "Estás usando el teclado de pantalla." : "Elegí cómo te escucha la app.";
   $("midi-transport-hint").hidden = !midiConnected || settings.midiTransport === false;
+  renderInstrumentList();
 }
 $("kb-toggle").addEventListener("click", () => {
   settings.onscreenKeyboard = !settings.onscreenKeyboard;
@@ -1814,13 +1816,52 @@ $("kb-toggle").addEventListener("click", () => {
 /* ---------- práctica (metrónomo, cuenta de entrada, entrada MIDI): el estado de la sesión vive en practice-screen.js ---------- */
 const metro = createMetronome();
 
+let currentProgram = null;
+function refreshInstrumentUI() {
+  const el = $("instr-status");
+  if (currentProgram == null) { el.hidden = true; return; }
+  el.hidden = false;
+  const info = instruments.infoOf(settings.instrumentNames, settings.instrumentUsage, currentProgram);
+  $("instr-name").textContent = instruments.labelOf(info);
+  $("instr-num").textContent = String(info.display);
+  $("instr-rename").setAttribute("aria-label", info.name ? `Renombrar «${info.name}»` : `Ponerle nombre al programa ${info.display}`);
+}
+function renderInstrumentList() {
+  const list = instruments.rankedList(settings.instrumentNames, settings.instrumentUsage).slice(0, 8);
+  const el = $("instr-list");
+  el.hidden = !list.length;
+  el.innerHTML = list.map((info) => `<li><button class="btn ghost sm instr-item" type="button" data-p="${info.program}">${esc(instruments.labelOf(info))}<span class="instr-n">${info.count}</span></button></li>`).join("");
+}
+function renameInstrument(program) {
+  const info = instruments.infoOf(settings.instrumentNames, settings.instrumentUsage, program);
+  const given = window.prompt(`Nombre para el programa ${info.display} (como lo llama tu piano):`, info.name || "");
+  if (given === null) return;
+  const clean = instruments.sanitizeName(given);
+  const names = { ...settings.instrumentNames };
+  if (clean) names[program] = clean; else delete names[program];
+  settings.instrumentNames = names;
+  store.saveSettings({ instrumentNames: names }).catch(() => {});
+  refreshInstrumentUI(); renderInstrumentList();
+}
+$("instr-list").addEventListener("click", (e) => {
+  const b = e.target.closest(".instr-item"); if (b) renameInstrument(Number(b.dataset.p));
+});
+function onMidiProgramChange(program) {
+  currentProgram = program;
+  settings.instrumentUsage = instruments.touchUsage(settings.instrumentUsage, program);
+  store.saveSettings({ instrumentUsage: settings.instrumentUsage }).catch(() => {});
+  refreshInstrumentUI(); renderInstrumentList();
+}
+$("instr-rename").addEventListener("click", () => { if (currentProgram != null) renameInstrument(currentProgram); });
+
 const midi = createMidiInput({
   onNoteOn: onMidiNoteOn,
   onNoteOff: onMidiNoteOff,
   onPedal: (down, ts) => practiceScreen.holdPedal(down, ts),
+  onProgramChange: onMidiProgramChange,
   onStatus: (s) => {
     midiConnected = !!s.connected;
-    if (!midiConnected) { heldMidiCommands.clear(); midiChord.cancel(); }
+    if (!midiConnected) { heldMidiCommands.clear(); midiChord.cancel(); currentProgram = null; refreshInstrumentUI(); }
     if (mic && mic.running) onMicStatus({ connected: true });
     $("midi-dot").classList.toggle("on", !!s.connected);
     $("midi-usb").classList.toggle("on", !!s.connected && s.via !== "ble");
@@ -2297,6 +2338,7 @@ if (new URLSearchParams(location.search).has("debug")) {
     search: (t, a) => openSearch({ title: t, artist: a || "" }),
     settingsNow: () => settings, setSetting: (k, v) => { settings[k] = v; },
     fakeMidi: (on) => { midiConnected = !!on; tx.midiChanged(); }, midiOn: (m, vel, ts) => onMidiNoteOn(m, vel || 80, ts || performance.now()), midiOff: (m, ts) => onMidiNoteOff(m, ts || performance.now()),
+    midiProgram: (p) => onMidiProgramChange(p), instrument: () => ({ program: currentProgram, names: settings.instrumentNames, usage: settings.instrumentUsage }),
     tx: () => ({ stage: tx.stage, open: tx.isOpen, notes: tx.notes }),
     openReview: (sc, isNew) => openReview(validateScore(sc).score, isNew), refreshLibrary,
     holdAt: (i) => pd.holdAll()[i] || [], nextStep: () => (pd.session() ? pd.steps()[pd.session().state.index] : null),

@@ -495,6 +495,8 @@
           <button class="chip" id="kb-toggle" aria-pressed="false" title="Tocar en el teclado de pantalla"><svg class="ic sm"><use href="#i-midi"/></svg>Teclado de pantalla</button>
         </div>
         <span id="midi-status" class="midi-status idle">Piano sin conectar</span>
+        <p class="hint" id="instr-status" hidden>Sonido actual: <b id="instr-name">Programa 1</b> (programa <span id="instr-num">1</span>)<button class="btn icon sm" id="instr-rename" type="button"><svg class="ic sm"><use href="#i-pencil"/></svg></button></p>
+        <ol id="instr-list" class="instr-list" hidden></ol>
         <span class="mic-info" id="mic-line" hidden>
           <span id="mic-dot" class="midi-dot" aria-hidden="true"></span>
           <span class="meter" aria-hidden="true"><i id="mic-meter"></i></span>
