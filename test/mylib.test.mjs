@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { originKind, queryLibrary, filterCounts, draftsOf, isDraft, buildLibraryExport, serializeLibrary, parseLibraryExport, planMerge, LIB_LIMITS, FILTERS, shouldRemindBackup } from "../js/mylib.js";
+import { originKind, queryLibrary, filterCounts, draftsOf, isDraft, isMelodyOnly, buildLibraryExport, serializeLibrary, parseLibraryExport, planMerge, LIB_LIMITS, FILTERS, shouldRemindBackup } from "../js/mylib.js";
 import { validateScore } from "../js/model.js";
 
 const sc = (id, extra = {}) => ({ id, title: "Pieza " + id, bpm: 80, timeSig: [4, 4], keySig: "C", measures: [{ rh: [{ k: ["c/4"], d: "w" }], lh: [] }], ...extra });
@@ -38,6 +38,17 @@ test("buscar, filtrar y ordenar", () => {
   assert.deepEqual(filterCounts(list), { todas: 3, borrador: 1, ia: 1, importada: 1, incluida: 0, tarea: 1, arreglo: 0, transcrita: 0, grabada: 0 });
   assert.deepEqual(draftsOf(list).map((s) => s.id), ["3"]); assert.equal(isDraft(list[0]), false);
   assert.equal(FILTERS[0][0], "todas");
+});
+
+test("isMelodyOnly y el filtro hideMelody", () => {
+  const melodia = sc("m", { measures: [{ rh: [{ k: ["c/4"], d: "w" }], lh: [{ k: [], d: "w" }] }] });
+  const conManos = sc("c", { measures: [{ rh: [{ k: ["c/4"], d: "w" }], lh: [{ k: ["c/3"], d: "w" }] }] });
+  assert.equal(isMelodyOnly(melodia), true);
+  assert.equal(isMelodyOnly(conManos), false);
+  const list = [melodia, conManos];
+  assert.deepEqual(queryLibrary(list, { hideMelody: true }).map((s) => s.id), ["c"]);
+  assert.deepEqual(queryLibrary(list, { hideMelody: false }).map((s) => s.id).sort(), ["c", "m"]);
+  assert.deepEqual(filterCounts(list, { hideMelody: true }), { todas: 1, borrador: 0, ia: 0, importada: 1, incluida: 0, tarea: 0, arreglo: 0, transcrita: 0, grabada: 0 });
 });
 
 const lib = () => buildLibraryExport({

@@ -208,11 +208,17 @@ export function createLibraryScreen(deps) {
   });
 
   /* ---------- Mi biblioteca (pantalla propia con todas las partituras) ---------- */
-  const ml = { q: "", filter: "todas", sort: "recientes" };
+  const ml = { q: "", filter: "todas", sort: "recientes", hideMelody: getSettings().hideMelodyOnly !== false };
+  $("ml-hide-melody").checked = ml.hideMelody;
+  $("ml-hide-melody").addEventListener("change", (e) => {
+    ml.hideMelody = e.target.checked;
+    store.saveSettings({ hideMelodyOnly: ml.hideMelody }).catch(() => {});
+    refreshMyLib();
+  });
   async function refreshMyLib() {
     let list = [], sums = {};
     try { list = (await store.list()) || []; sums = await store.summaries(); } catch (e) { $("ml-list").innerHTML = `<li class="empty">No se pudo leer la biblioteca: ${esc(e.message)}</li>`; return; }
-    const total = list.length, opts = { bundledIds: bundledIds() };
+    const total = list.length, opts = { bundledIds: bundledIds(), hideMelody: ml.hideMelody };
     $("mylib-count").textContent = total ? `(${total})` : "";
     $("mylib-n").textContent = String(total); $("mylib-n").hidden = !total;
     const counts = filterCounts(list, opts);
@@ -221,7 +227,7 @@ export function createLibraryScreen(deps) {
     $("ml-empty").hidden = total > 0;
     renderMlStart(total); renderBackupRemind(total);
     const res = queryLibrary(list, { ...ml, sums, ...opts });
-    $("ml-list").innerHTML = total && !res.length ? `<li class="empty">Ninguna partitura coincide con esa búsqueda o filtro.</li>` : res.map((s) => cardHtml(s, false, sums[s.id])).join("");
+    $("ml-list").innerHTML = total && !res.length ? `<li class="empty">Ninguna partitura coincide con esa búsqueda, filtro${ml.hideMelody ? " o el filtro de «solo melodía»" : ""}.</li>` : res.map((s) => cardHtml(s, false, sums[s.id])).join("");
     $("ml-live").textContent = total ? `${res.length} de ${total} ${total === 1 ? "partitura" : "partituras"}` : "";
   }
   /* Mi biblioteca vacía: «Para empezar» con las piezas incluidas. */

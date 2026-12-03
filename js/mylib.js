@@ -12,6 +12,13 @@ export const SORTS = [["recientes", "Recientes"], ["titulo", "Título"], ["mejor
 
 export const isDraft = (s) => !!(s && s.draft === true);
 
+/** true si la mano izquierda no tiene ninguna nota real (todo el compás son silencios): "Solo melodía". */
+export function isMelodyOnly(s) {
+  const ms = s && Array.isArray(s.measures) ? s.measures : [];
+  if (!ms.length) return false;
+  return ms.every((m) => !m || !Array.isArray(m.lh) || m.lh.every((e) => !e || !Array.isArray(e.k) || e.k.length === 0));
+}
+
 /**
  * De dónde salió una partitura: "ia" | "importada" | "incluida" | "tarea" | "arreglo" | "transcrita" | "grabada".
  * Usa `origin` si está; en las viejas lo infiere (versión derivada → arreglo; con nivel → IA; ids incluidos → incluida; el resto → importada).
@@ -47,18 +54,20 @@ export function shouldRemindBackup({ count = 0, lastExport = 0, snoozeUntil = 0,
   return now - lastExport > BACKUP_EVERY_DAYS * 86400000;
 }
 
-/** Cuántas partituras hay por filtro (para los contadores de los chips). */
+/** Cuántas partituras hay por filtro (para los contadores de los chips). opts.hideMelody: no contar las de solo melodía. */
 export function filterCounts(list, opts = {}) {
-  const out = { todas: list.length, borrador: 0 };
+  const rows = opts.hideMelody ? (list || []).filter((s) => !isMelodyOnly(s)) : (list || []);
+  const out = { todas: rows.length, borrador: 0 };
   for (const k of ORIGIN_KINDS) out[k] = 0;
-  for (const s of list) { out[originKind(s, opts)]++; if (isDraft(s)) out.borrador++; }
+  for (const s of rows) { out[originKind(s, opts)]++; if (isDraft(s)) out.borrador++; }
   return out;
 }
 
-/** Filtra, busca (título / artista, sin acentos) y ordena. opts: { q, filter, sort, sums:{id→{count,best,last}}, bundledIds } */
-export function queryLibrary(list, { q = "", filter = "todas", sort = "recientes", sums = {}, bundledIds = null } = {}) {
+/** Filtra, busca (título / artista, sin acentos) y ordena. opts: { q, filter, sort, sums:{id→{count,best,last}}, bundledIds, hideMelody } */
+export function queryLibrary(list, { q = "", filter = "todas", sort = "recientes", sums = {}, bundledIds = null, hideMelody = false } = {}) {
   const words = norm(q).split(/\s+/).filter(Boolean);
   let out = (list || []).filter((s) => {
+    if (hideMelody && isMelodyOnly(s)) return false;
     if (filter === "borrador") { if (!isDraft(s)) return false; }
     else if (filter !== "todas" && originKind(s, { bundledIds }) !== filter) return false;
     if (!words.length) return true;
