@@ -112,7 +112,11 @@ export function createMidiInput({ onNoteOn, onNoteOff, onPedal, onProgramChange,
     inputs.forEach((inp) => {
       inp.onmidimessage = (e) => {
         const d = e.data;
-        if (d && d.length >= 3) handleMsg(d[0], d[1], d[2], e.timeStamp);
+        if (!d || d.length < 2) return;
+        // Program Change y Channel Pressure mandan un solo byte de datos (mensaje de 2 bytes en total, no 3).
+        const n = dataLen(d[0]);
+        if (d.length < 1 + n) return;
+        handleMsg(d[0], d[1], n === 2 ? d[2] : 0, e.timeStamp);
       };
     });
     if (live.length) status({ connected: true, name: live.map((i) => i.name).join(', '), via: 'usb' });
