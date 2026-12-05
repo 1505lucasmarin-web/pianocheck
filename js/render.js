@@ -948,6 +948,14 @@ export function createRenderer(container, opts = {}) {
     if (!anchor) return;
     let ax; try { ax = anchor.note.getAbsoluteX(); } catch (er) { return; }
     const u = s.u || 1 / (s.scale || 1), k = Math.max(1, Math.min(u, 1.6));
+    // En pasajes densos la próxima nota puede quedar muy cerca: no tapar su cabeza con la marca de error.
+    let gapNext = 56;
+    try {
+      const nextSame = (stepEls[i + 1] || []).find((n) => n.sys === anchor.sys);
+      if (nextSame) gapNext = nextSame.note.getAbsoluteX() - ax;
+    } catch (er) { /* sin próximo paso: usar el valor por defecto */ }
+    const off = Math.max(10, Math.min(24, gapNext * 0.4));
+    const hitR = Math.max(10, Math.min(20, gapNext * 0.35)) * k;
     const g = document.createElementNS(SVGNS, "g");
     g.setAttribute("class", `err-g ${e.kind}${e.resolved ? " resolved" : ""}`);
     g.dataset.step = i; g.dataset.measure = anchor.measure; g.dataset.kind = e.kind;
@@ -955,7 +963,7 @@ export function createRenderer(container, opts = {}) {
     g.dataset.error = e.id;
     g.setAttribute("role", "img"); g.setAttribute("aria-label", `Compás ${anchor.measure + 1}: ${e.text}`);
     const el = (tag, at, parent) => { const x = document.createElementNS(SVGNS, tag); for (const kk in at) x.setAttribute(kk, at[kk]); (parent || g).appendChild(x); return x; };
-    el("circle", { class: "err-hit", cx: ax + 24, cy: ay, r: 20 * k });
+    el("circle", { class: "err-hit", cx: ax + off, cy: ay, r: hitR });
     let shifted = false, ghostY = null;
     // cabeza "fantasma" a la altura que tocó el usuario (sólo si entra razonablemente en el pentagrama de la nota esperada)
     if (e.kind === "wrong" && Number.isInteger(e.played)) {
@@ -970,7 +978,7 @@ export function createRenderer(container, opts = {}) {
         if (inStaff && near) {
           const dy = Math.abs(y - ay);
           shifted = dy < SPACE * 0.7;
-          const cx = ax + 6 + (shifted ? 13 : 0);
+          const cx = ax + Math.min(6, off * 0.3) + (shifted ? Math.min(13, off * 0.5) : 0);
           const topLine = bottomY - 4 * SPACE;
           for (let ly = topLine - SPACE; ly >= y - 2; ly -= SPACE) el("line", { class: "ghost-ledger", x1: cx - 9, x2: cx + 9, y1: ly, y2: ly });
           for (let ly = bottomY + SPACE; ly <= y + 2; ly += SPACE) el("line", { class: "ghost-ledger", x1: cx - 9, x2: cx + 9, y1: ly, y2: ly });
@@ -979,7 +987,7 @@ export function createRenderer(container, opts = {}) {
         }
       }
     }
-    const bx = ax + 22 + (shifted ? 6 : 0), by = ay + (ghostY != null && ghostY < ay ? 14 : -14);
+    const bx = ax + off + (shifted ? Math.min(6, off * 0.25) : 0), by = ay + (ghostY != null && ghostY < ay ? 14 : -14);
     const sym = el("g", { class: "err-sym", transform: `translate(${bx} ${by}) scale(${k})` });
     if (e.kind === "omit") { el("circle", { class: "err-ring", r: 7 }, sym); }
     else { el("circle", { class: "err-disc", r: 8 }, sym); el("path", { class: "err-x", d: "M-3.4 -3.4L3.4 3.4M3.4 -3.4L-3.4 3.4" }, sym); }
